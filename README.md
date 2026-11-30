@@ -146,7 +146,7 @@ npm run build
 .venv/bin/python run.py           # http://127.0.0.1:8198
 ```
 
-`bootstrap.py` runs once: it generates a random password (written to `ACCESS.txt`, mode 0600), its PBKDF2 hash and a Fernet encryption key in `.env`. It never overwrites an existing configuration. Use `VITAL_URL=https://your-host` when creating it to set the public origin. Change the password in **Settings → Security** after your first login.
+`bootstrap.py` runs once: it generates a random password (written to `ACCESS.txt`, mode 0600), its PBKDF2 hash and a Fernet encryption key in `.env`. It never overwrites an existing configuration. Use `DEMEL_URL=https://your-host` when creating it to set the public origin. Change the password in **Settings → Security** after your first login.
 
 Just want to look around? Open the app and tap **Explore the demo**. The demo runs entirely in the browser with synthetic data.
 
@@ -155,7 +155,7 @@ Just want to look around? Open the app and tap **Explore the demo**. The demo ru
 ```sh
 .venv/bin/python bootstrap.py          # or copy an existing .env
 docker compose up -d --build
-docker compose logs --tail 50 vital
+docker compose logs --tail 50 demel
 ```
 
 The container:
@@ -215,13 +215,13 @@ Keep `.env` safe and backed up separately: without its `ENCRYPTION_KEY`, the sto
 
 ## Backups and restore
 
-`data/vital.sqlite` uses WAL. A consistent copy made with the SQLite backup API is written to `data/backups/` every day and kept for 14 days. A backup on the same disk does not protect against disk failure, so copy it elsewhere.
+`data/demel.sqlite` uses WAL. A consistent copy made with the SQLite backup API is written to `data/backups/` every day and kept for 14 days. A backup on the same disk does not protect against disk failure, so copy it elsewhere.
 
 To restore:
 
 1. Stop only the app.
 2. Back up the current `data/`.
-3. Put the chosen backup in place as `data/vital.sqlite`.
+3. Put the chosen backup in place as `data/demel.sqlite`.
 4. Remove the old `-wal` and `-shm` files and restore ownership to UID 10001.
 5. Start the app again and check `/api/health`.
 
@@ -240,8 +240,8 @@ The browser checks in `scripts/` need an isolated test backend. They create test
 ```sh
 DATA_DIR=data-browser APP_URL=http://127.0.0.1:8208 PORT=8208 \
 APP_PASSWORD_HASH=... ENCRYPTION_KEY=... .venv/bin/python run.py
-VITAL_TEST_URL=http://127.0.0.1:8208 VITAL_TEST_PASSWORD=... .venv/bin/python scripts/browser_check.py
-VITAL_TEST_PASSWORD=... .venv/bin/python scripts/sip_browser_check.py   # full-screen reminder, device token, SSE
+DEMEL_TEST_URL=http://127.0.0.1:8208 DEMEL_TEST_PASSWORD=... .venv/bin/python scripts/browser_check.py
+DEMEL_TEST_PASSWORD=... .venv/bin/python scripts/sip_browser_check.py   # full-screen reminder, device token, SSE
 ```
 
 Set `PW_CHROMIUM` to any installed Chromium (e.g. Brave) if Playwright's own browser is not installed. `scripts/screenshots.py` regenerates the README screenshots from the demo. The desktop app is built on GitHub Actions; see [desktop/README.md](desktop/README.md).

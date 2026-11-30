@@ -14,6 +14,7 @@ from .age import chronological_age
 # Calibration: 100·(1−e^(−TRIMP/210)) maps a 10 h day with 80 min of hard football (Edwards TRIMP ≈ 600) to ~94 %.
 STRAIN_K = 210.0
 ZONE_EDGES = (.5, .6, .7, .8, .9)  # % of HRmax, Bevel default (Restorative, Z1–Z5)
+PRIOR_NIGHTS = 4  # weight (in nights) of the age-based population prior in Recovery baselines, as in Pulsr
 
 METHODS = {
     "zones": {"title": "Heart-rate zones", "text": "Minute heart rate as % of HRmax: Restorative <50 %, Z1 50–59, Z2 60–69, Z3 70–79, Z4 80–89, Z5 ≥90 %. HRmax = 220 − age (Fox 1971; Bevel's default) or your highest observed minute if higher.",
@@ -22,9 +23,9 @@ METHODS = {
                "refs": [["Edwards 1993 – Summated heart-rate zones (TRIMP)", "https://www.worldcat.org/title/27921669"], ["Foster et al. 2001 – Monitoring exercise training", "https://pubmed.ncbi.nlm.nih.gov/11708692/"]]},
     "target": {"title": "Target strain", "text": "Built from your 14-day average daily load (TRIMP) and today's Recovery: lower = chronic × (0.2 + 0.4·R), upper = chronic × (0.9 + 0.6·R), R = recovery/100. Grounded in the acute:chronic workload sweet spot (0.8–1.3) and HRV-guided training, where hard sessions are placed on well-recovered days.",
                "refs": [["Gabbett 2016 – Training–injury prevention paradox", "https://doi.org/10.1136/bjsports-2015-095788"], ["Kiviniemi et al. 2007 – HRV-guided training", "https://doi.org/10.1007/s00421-007-0552-2"], ["Vesterinen et al. 2016 – Individual HRV-guided training", "https://doi.org/10.1249/MSS.0000000000000910"]]},
-    "recovery": {"title": "Recovery", "text": "Morning readiness from last night's HRV (ln RMSSD) and sleeping heart rate compared with your previous 30 days (z-scores), plus the Sleep score; elevated breathing rate, a rise in skin temperature or low SpO₂ subtract. Composite c = 0.5·z(lnHRV) − 0.25·z(sleep HR) + 0.25·(Sleep−75)/15 − penalties; Recovery = 100·Φ(0.25 + 1.1·c). Needs 7 baseline nights (calibrating until 14).",
-                 "refs": [["Plews et al. 2013 – Training adaptation and HRV (ln rMSSD)", "https://doi.org/10.1007/s40279-013-0071-8"], ["Buchheit 2014 – Monitoring training status with HR measures", "https://doi.org/10.3389/fphys.2014.00073"], ["Mishra et al. 2020 – Pre-symptomatic detection with wearables", "https://doi.org/10.1038/s41551-020-00640-6"], ["Miller et al. 2020 – Respiratory rate rises before illness", "https://doi.org/10.1371/journal.pone.0243693"], ["Smarr et al. 2020 – Wearable temperature and fever onset", "https://doi.org/10.1038/s41598-020-78355-6"]]},
-    "sleep": {"title": "Sleep score", "text": "Time asleep vs tonight's need 35 %, deep sleep vs age/sex target 15 %, REM vs 20 % 10 %, efficiency (≥85 % full marks) 15 %, continuity (wake after sleep onset ≤20 min full, ≥51 min zero) 10 %, heart-rate dip vs the previous day (≥10 % full) 15 %. Missing parts are re-weighted. Bands: <70 poor, 70–85 normal, >85 excellent. Sleep need = goal + ¼ of the last 7 nights' debt (max 90 min).",
+    "recovery": {"title": "Recovery", "text": "Morning readiness from last night's HRV (ln RMSSD) and sleeping heart rate compared with your previous 30 days (z-scores), plus the Sleep score; elevated breathing rate, a rise in skin temperature or low SpO₂ subtract. Composite c = 0.5·z(lnHRV) − 0.25·z(sleep HR) + 0.25·(Sleep−75)/15 − penalties; Recovery = 100·Φ(0.25 + 1.1·c). Baselines are shrunk toward an age-based population prior worth 4 nights (ln RMSSD 48 ms at 25, −1.8 %/year, SD 0.30; sleeping HR 60 ± 5; breathing 15 ± 1), so a short or noisy history cannot swing the score. Needs 7 baseline nights (calibrating until 14).",
+                 "refs": [["Natarajan et al. 2020 – HRV by age in 8 million wearable users", "https://doi.org/10.1016/S2589-7500(20)30246-6"], ["Plews et al. 2013 – Training adaptation and HRV (ln rMSSD)", "https://doi.org/10.1007/s40279-013-0071-8"], ["Buchheit 2014 – Monitoring training status with HR measures", "https://doi.org/10.3389/fphys.2014.00073"], ["Mishra et al. 2020 – Pre-symptomatic detection with wearables", "https://doi.org/10.1038/s41551-020-00640-6"], ["Miller et al. 2020 – Respiratory rate rises before illness", "https://doi.org/10.1371/journal.pone.0243693"], ["Smarr et al. 2020 – Wearable temperature and fever onset", "https://doi.org/10.1038/s41598-020-78355-6"]]},
+    "sleep": {"title": "Sleep score", "text": "Time asleep vs tonight's need 35 %, deep sleep vs age/sex target 15 %, REM vs 20 % 10 %, efficiency (≥85 % full marks) 15 %, continuity (wake after sleep onset ≤20 min full, ≥51 min zero) 10 %, heart-rate dip vs the previous day (≥10 % full) 15 %. Missing parts are re-weighted. Bands: <70 poor, 70–85 normal, >85 excellent. Sleep need = goal + ¼ of the last 7 nights' debt (max 90 min) + 3.6 min per point of the previous day's Strain above 48 % (Pulsr: 0.06 h per point above 10/21). Recommended bedtime = average wake time of the last 7 nights − tonight's need ÷ 0.92 (typical sleep efficiency).",
               "refs": [["Ohayon et al. 2017 – NSF sleep quality recommendations", "https://doi.org/10.1016/j.sleh.2016.11.006"], ["Ohayon et al. 2004 – Sleep architecture across the lifespan", "https://doi.org/10.1093/sleep/27.7.1255"], ["Hirshkowitz et al. 2015 – NSF sleep duration", "https://doi.org/10.1016/j.sleh.2014.12.010"], ["Kitamura et al. 2016 – Recovery from sleep debt", "https://doi.org/10.1038/srep35812"], ["Ben-Dov et al. 2007 – Blunted heart-rate dip and mortality", "https://doi.org/10.1001/archinte.167.19.2116"]]},
     "stress": {"title": "Stress", "text": "Physical stress 1–100 from waking heart rate above your sleeping baseline, relative to your heart-rate reserve: 100·(HR − sleep HR)/(0.5·(HRmax − sleep HR)), smoothed over 5 minutes. Exercise (detected or logged sessions) is reported as active stress and kept out of the daily average and lowest value. Bands: <30 low, 30–60 medium, >60 high.",
                "refs": [["Myrtek 2004 – Additional (non-metabolic) heart rate in daily life", "https://doi.org/10.1027/0269-8803.18.2.102"], ["Verkuil et al. 2016 – Non-metabolic HRV reduction as a stress marker", "https://doi.org/10.1007/s12160-016-9787-2"], ["Thayer et al. 2012 – HRV meta-analysis and stress", "https://doi.org/10.1016/j.neubiorev.2011.11.009"]]},
@@ -215,7 +216,20 @@ class Engine:
             if s:
                 debt += goal - s["minutes"]
         repay = min(90.0, max(0.0, debt) / 4)
-        return {"minutes": round(goal + repay), "goal": round(goal), "debt": round(max(0.0, debt)), "repay": round(repay)}
+        strain = (self.strain(self.shift(day, -1)) or {}).get("score") or 0
+        extra = 3.6 * max(0.0, 0.21 * strain - 10)  # Pulsr's 0.06 h per point above 10 on its 0–21 scale; 0.21 maps our 0–100 onto it
+        return {"minutes": round(goal + repay + extra), "goal": round(goal), "debt": round(max(0.0, debt)), "repay": round(repay), "strain": round(extra)}
+
+    def bedtime(self, day):
+        """Recommended bedtime for tonight: average wake time of the last 7 nights − tonight's need ÷ 0.92."""
+        wakes = [epoch_minute(s.get("wake_time")) for s in (self.sleep(self.shift(day, -i)) for i in range(7)) if s]
+        wakes = [datetime.fromtimestamp(w * 60, self.tz) for w in wakes if w is not None]
+        if not wakes:
+            return None
+        wake = statistics.mean(w.hour * 60 + w.minute for w in wakes)  # morning wakes never wrap midnight
+        need = self.sleep_need(self.shift(day, 1))["minutes"]
+        bed = round(wake - need / 0.92) % 1440
+        return {"time": f"{bed // 60:02d}:{bed % 60:02d}", "wake": f"{round(wake) // 60:02d}:{round(wake) % 60:02d}", "need": need}
 
     def sleep_bank(self, day):
         goal = self.p.sleep_goal * 60
@@ -268,11 +282,20 @@ class Engine:
 
     # --- recovery --------------------------------------------------------------
     @staticmethod
-    def z(value, history, min_sd):
-        if value is None or len(history) < 3:
+    def z(value, history, min_sd, prior=None):
+        if value is None or (len(history) < 3 and prior is None):
             return None
-        sd = max(statistics.pstdev(history), min_sd)
-        return max(-3.0, min(3.0, (value - statistics.mean(history)) / sd))
+        n = len(history)
+        m, var = (statistics.mean(history), statistics.pvariance(history)) if n else (0.0, 0.0)
+        if prior:
+            m = (n * m + PRIOR_NIGHTS * prior[0]) / (n + PRIOR_NIGHTS)
+            var = (n * var + PRIOR_NIGHTS * prior[1] ** 2) / (n + PRIOR_NIGHTS)
+        return max(-3.0, min(3.0, (value - m) / max(math.sqrt(var), min_sd)))
+
+    def prior(self, key):
+        """Population (mean, SD) for this age: Fitbit ln RMSSD falls ~1.8 %/year (Natarajan 2020); HR and breathing as in Pulsr."""
+        age = self.age or 35
+        return {"ln_hrv": (math.log(48) - 0.018 * (age - 25), 0.30), "rhr": (60.0, 5.0), "respiratory_rate": (15.0, 1.0)}[key]
 
     def recovery(self, day):
         def build():
@@ -282,13 +305,13 @@ class Engine:
             sleep = self.sleep_score(day)
             if len(pairs) < 7 or not hrv or not rhr or sleep is None:
                 return result
-            z_hrv = self.z(math.log(hrv), [math.log(self.value("hrv", d)) for d in pairs], 0.10)
-            z_rhr = self.z(rhr, [self.rhr(d) for d in pairs], 2.0)
+            z_hrv = self.z(math.log(hrv), [math.log(self.value("hrv", d)) for d in pairs], 0.10, self.prior("ln_hrv"))
+            z_rhr = self.z(rhr, [self.rhr(d) for d in pairs], 2.0, self.prior("rhr"))
             sleep_c = clamp((sleep["score"] - 75) / 15, -3, 3)
             c = 0.5 * z_hrv - 0.25 * z_rhr + 0.25 * sleep_c
             penalties = {}
             rr = self.value("respiratory_rate", day)
-            z_rr = self.z(rr, self.baseline("respiratory_rate", day), 0.5)
+            z_rr = self.z(rr, self.baseline("respiratory_rate", day), 0.5, self.prior("respiratory_rate"))
             if z_rr is not None and z_rr > 1.5:
                 penalties["respiratory_rate"] = round(0.3 * (z_rr - 1.5), 2)
             temp = self.value("temperature", day)
@@ -578,7 +601,7 @@ def compute(days, entries, profile, on, hr=None, steps=None, measurements=None, 
     sleep, rec, strain = e.sleep_score(on), e.recovery(on), e.strain(on)
     result = {
         "hrmax": e.hrmax, "sleep": sleep, "recovery": rec, "strain": strain, "target": e.target_strain(on),
-        "stress": e.stress(on), "energy": e.energy(on), "rhr": e.rhr(on),
+        "stress": e.stress(on), "energy": e.energy(on), "rhr": e.rhr(on), "bedtime": e.bedtime(on),
     }
     if detail:
         result.update({

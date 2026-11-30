@@ -4,7 +4,7 @@ from backend import db, notifications
 
 
 def test_vapid_key_can_sign_real_claims_and_push_uses_key_object(logged, monkeypatch):
-    claims = {"sub":"mailto:admin@vital.local","aud":"https://web.push.apple.com","exp":int(time.time())+3600}
+    claims = {"sub":"mailto:admin@demel.local","aud":"https://web.push.apple.com","exp":int(time.time())+3600}
     captured=[]
     def fake_webpush(**kwargs):
         signed=kwargs["vapid_private_key"].sign(claims)

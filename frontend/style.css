@@ -6,7 +6,7 @@
 
 :root {
   color-scheme: dark;
-  --font: ui-rounded, "SF Pro Rounded", "Avenir Next", "Nunito Sans", system-ui, sans-serif;
+  --font: -apple-system, BlinkMacSystemFont, "SF Pro Text", "SF Pro Display", "Helvetica Neue", "Segoe UI", Roboto, system-ui, sans-serif;
   --font-num: var(--font);
 
   --bg: #121214;
@@ -1558,3 +1558,19 @@ body[data-bevel] .page-heading { display: none; }
 @media (hover: none) { .sip-keys { display: none; } }
 @media (prefers-reduced-motion: reduce) { .sip-overlay { animation: none; } }
 @keyframes sip-in { from { opacity: 0; transform: scale(.985); } }
+
+/* Recovery orb (WebGL, frontend/orb.ts); the CSS glow is the fallback without WebGL */
+.orb-btn { display: block; margin: 0 auto; padding: 0; border: 0; background: none; color: inherit; cursor: pointer; }
+.orb { position: relative; width: min(56vw, 210px); aspect-ratio: 1; margin: 6px auto 4px; display: grid; place-items: center; }
+.orb canvas { position: absolute; left: -40%; top: -40%; width: 180%; height: 180%; pointer-events: none; }
+.orb-glow { position: absolute; inset: 8%; border-radius: 50%; background: radial-gradient(circle, rgba(255, 210, 150, .35), rgba(255, 140, 90, .12) 55%, transparent 72%); }
+.orb[data-zone=high] .orb-glow { background: radial-gradient(circle, rgba(46, 242, 160, .35), rgba(47, 212, 255, .12) 55%, transparent 72%); }
+.orb[data-zone=low] .orb-glow { background: radial-gradient(circle, rgba(255, 77, 106, .35), rgba(180, 75, 255, .12) 55%, transparent 72%); }
+.orb.gl .orb-glow { display: none; }
+.orb-label { position: relative; margin-top: 62%; display: grid; justify-items: center; gap: 2px; text-shadow: 0 1px 8px rgba(0, 0, 0, .6); }
+.orb-label strong { font-family: var(--font-num); font-size: 34px; font-weight: 650; letter-spacing: -.03em; line-height: 1; font-variant-numeric: tabular-nums; }
+.orb-label strong small { font-size: .5em; font-weight: 600; margin-left: 1px; }
+.orb-label span { font-size: 12.5px; font-weight: 500; color: var(--muted); }
+.orb-bedtime { display: flex; align-items: center; justify-content: center; gap: 6px; margin: 2px 0 14px; font-size: 13px; color: var(--muted); }
+.orb-bedtime b { color: inherit; font-weight: 650; font-variant-numeric: tabular-nums; }
+.orb-bedtime .icon { width: 14px; height: 14px; }

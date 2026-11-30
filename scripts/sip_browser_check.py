@@ -1,7 +1,7 @@
 """Full-screen sip reminder (the former Drinky) against the isolated local database only.
 
 Needs the isolated backend: DATA_DIR=data-browser PORT=8208 APP_URL=http://127.0.0.1:8208
-and VITAL_TEST_PASSWORD set to its password.
+and DEMEL_TEST_PASSWORD set to its password.
 """
 import os
 import sys
@@ -15,8 +15,8 @@ root = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(root))
 from backend import db  # noqa: E402
 
-url = os.environ.get("VITAL_TEST_URL", "http://127.0.0.1:8208")
-password = os.environ["VITAL_TEST_PASSWORD"]
+url = os.environ.get("DEMEL_TEST_URL", "http://127.0.0.1:8208")
+password = os.environ["DEMEL_TEST_PASSWORD"]
 db.DATA_DIR = root / "data-browser"
 db.init()
 db.put("hydration_settings", {"enabled": True, "sip_ml": 50, "start": 0, "end": 1440, "days": list(range(7))})

@@ -1,5 +1,6 @@
 // Bevel-style screens: Home, ring details (Strain/Recovery/Sleep), Journal, Fitness, Biology.
 // Numbers come from backend/engine.py and backend/bioage.py; this file only draws them.
+import { orbView } from './orb';
 import { type Obj, esc, fmt, icon, button, empty } from './ui';
 import { hydrationView, workoutsView, ageView } from './views';
 
@@ -110,7 +111,7 @@ function stepsCard(s: Obj): string {
 export function homeView(s: Obj, day: string): string {
  const r = s.rings || {};
  return `<div class="home-title"><label class="date-title"><span>${esc(dayTitle(s, day))}</span>${icon('chevron')}<input type="date" id="day-picker" value="${day}" max="${new Intl.DateTimeFormat('en-CA').format(new Date())}" aria-label="Pick a day"></label></div>
- <section class="rings-card"><div class="rings-row">${(['strain', 'recovery', 'sleep'] as Ring[]).map(k => `<button class="ring-btn" data-action="nav:${k}">${bigRing(ringValue(s, k), k, 'md', k === 'strain' ? r.target : null)}<span>${RING[k].label}</span></button>`).join('')}</div>${insight(s, 'home')}</section>
+ <section class="rings-card"><button class="orb-btn" data-action="nav:recovery" aria-label="Recovery ${ringValue(s, 'recovery') ?? 'not available'}%">${orbView(ringValue(s, 'recovery'), r.rhr, RING.recovery.word)}</button>${r.bedtime ? `<p class="orb-bedtime">${icon('moon')}Bed by <b>${esc(r.bedtime.time)}</b> · ${hm(r.bedtime.need)} needed</p>` : ''}<div class="rings-row">${(['strain', 'recovery', 'sleep'] as Ring[]).map(k => `<button class="ring-btn" data-action="nav:${k}">${bigRing(ringValue(s, k), k, 'md', k === 'strain' ? r.target : null)}<span>${RING[k].label}</span></button>`).join('')}</div>${insight(s, 'home')}</section>
  ${sectionHead('Stress & Energy')}${stressEnergy(s)}
  ${sectionHead('Nutrition')}${nutritionCard(s)}
  ${sectionHead('Health Monitor')}<div class="monitor-grid">${(r.monitor || []).map(monitorTile).join('')}</div>
@@ -143,7 +144,7 @@ function sleepDetail(r: Obj, s: Obj): string {
  const sl = r.sleep; if (!sl) return '';
  const stages = s.today.sleep?.stages || [];
  const parts: Obj = { duration: 'Time asleep vs need', efficiency: 'Efficiency', continuity: 'Continuity', deep: 'Deep sleep', rem: 'REM sleep', hr_dip: 'Heart-rate dip' };
- return `${sectionHead('Sleep Need', `Bank ${sl.bank == null ? '—' : (sl.bank >= 0 ? '+' : '−') + hm(Math.abs(sl.bank))} over 7 nights`)}<div class="b-card need"><div><span class="b-label">${icon('target')}Needed tonight</span><strong class="b-value">${hm(sl.need.minutes)}</strong><small class="muted">Goal ${hm(sl.need.goal)} + ${fmt(sl.need.repay)} min debt repayment</small></div><div><span class="b-label">${icon('moon')}Sleep bank</span><strong class="b-value ${sl.bank >= 0 ? 'green' : 'orange'}">${sl.bank == null ? '—' : (sl.bank >= 0 ? '+' : '−') + hm(Math.abs(sl.bank))}</strong><small class="muted">${sl.bank >= 0 ? 'surplus' : 'debt'} vs your goal</small></div></div>
+ return `${sectionHead('Sleep Need', `Bank ${sl.bank == null ? '—' : (sl.bank >= 0 ? '+' : '−') + hm(Math.abs(sl.bank))} over 7 nights`)}<div class="b-card need"><div><span class="b-label">${icon('target')}Needed tonight</span><strong class="b-value">${hm(sl.need.minutes)}</strong><small class="muted">Goal ${hm(sl.need.goal)} + ${fmt(sl.need.repay)} min debt${sl.need.strain ? ` + ${fmt(sl.need.strain)} min strain` : ''}${r.bedtime ? ` · tonight bed by ${esc(r.bedtime.time)}` : ''}</small></div><div><span class="b-label">${icon('moon')}Sleep bank</span><strong class="b-value ${sl.bank >= 0 ? 'green' : 'orange'}">${sl.bank == null ? '—' : (sl.bank >= 0 ? '+' : '−') + hm(Math.abs(sl.bank))}</strong><small class="muted">${sl.bank >= 0 ? 'surplus' : 'debt'} vs your goal</small></div></div>
  ${stages.length ? `${sectionHead('Stages')}<div class="b-card"><div class="sleep-stages">${stages.map((st: Obj) => `<i class="stage-${st.stage.toLowerCase()}" style="flex:${st.minutes}" title="${st.stage}: ${fmt(st.minutes)} min"></i>`).join('')}</div><div class="stage-legend">${[['DEEP', 'Deep', sl.deep_pct], ['REM', 'REM', sl.rem_pct], ['LIGHT', 'Light', null], ['AWAKE', 'Awake', null]].map(([k, l, p]) => `<span><i class="stage-${String(k).toLowerCase()}"></i>${l} <b>${fmt(stages.filter((st: Obj) => st.stage === k).reduce((a: number, st: Obj) => a + st.minutes, 0))} min${p != null ? ` · ${p}%` : ''}</b></span>`).join('')}</div><p class="card-note">Deep-sleep target for your age and sex: ${sl.deep_target}% · REM target 20%.</p></div>` : ''}
  ${sectionHead('Score breakdown')}<div class="b-card list">${Object.entries(sl.parts).map(([k, v]) => `<div class="driver"><span>${esc(parts[k] || k)}</span><div class="mini-bar"><i style="width:${v}%"></i></div><strong>${v}<small>%</small></strong></div>`).join('')}</div>`;
 }

@@ -1,7 +1,7 @@
 services:
-  vital:
+  demel:
     build: .
-    container_name: vital
+    container_name: demel
     restart: unless-stopped
     env_file: .env
     environment:

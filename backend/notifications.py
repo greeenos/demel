@@ -16,7 +16,7 @@ from . import db, hydration
 from .models import Profile
 from .scores import dashboard
 
-log = logging.getLogger("vital")
+log = logging.getLogger("demel")
 
 
 def init_keys():
@@ -51,7 +51,7 @@ def contact():
     return f"https://{url.hostname}" if url.scheme == "https" and url.hostname else "mailto:admin@localhost"
 
 
-def send(title, body, tag="vital", url="/#today"):
+def send(title, body, tag="demel", url="/#today"):
     with db.db() as c:
         subscriptions = c.execute("SELECT subscription FROM push").fetchall()
     key = Vapid.from_pem(db.secret("vapid_private").encode()) if subscriptions else None
