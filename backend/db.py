@@ -13,7 +13,7 @@ DATA_DIR = Path(os.environ.get("DATA_DIR", "data"))
 
 @contextmanager
 def db():
-    connection = sqlite3.connect(DATA_DIR / "vital.sqlite", timeout=20)
+    connection = sqlite3.connect(DATA_DIR / "demel.sqlite", timeout=20)
     connection.row_factory = sqlite3.Row
     connection.execute("PRAGMA foreign_keys=ON")
     try:
@@ -25,6 +25,11 @@ def db():
 
 def init():
     DATA_DIR.mkdir(parents=True, exist_ok=True, mode=0o700)
+    old, new = DATA_DIR / "vital.sqlite", DATA_DIR / "demel.sqlite"
+    if old.exists() and not new.exists():  # app renamed vital → demel (2026-11-30); main file last so a crash mid-way re-runs
+        for suffix in ("-wal", "-shm", ""):
+            if Path(f"{old}{suffix}").exists():
+                Path(f"{old}{suffix}").rename(f"{new}{suffix}")
     with db() as c:
         c.execute("PRAGMA journal_mode=WAL")
         c.executescript("""
@@ -99,7 +104,7 @@ def state_entries(start, end):
 def backup():
     folder = DATA_DIR / "backups"
     folder.mkdir(exist_ok=True, mode=0o700)
-    target = folder / (datetime.now(timezone.utc).strftime("vital-%Y-%m-%d") + ".sqlite")
+    target = folder / (datetime.now(timezone.utc).strftime("demel-%Y-%m-%d") + ".sqlite")
     temporary = target.with_suffix(".tmp")
     with db() as source:
         destination = sqlite3.connect(temporary)
@@ -109,6 +114,6 @@ def backup():
             destination.close()
     temporary.chmod(0o600)
     temporary.replace(target)
-    for old in sorted(folder.glob("vital-*.sqlite"))[:-14]:
+    for old in sorted([*folder.glob("vital-*.sqlite"), *folder.glob("demel-*.sqlite")], key=lambda p: p.name.split("-", 1)[1])[:-14]:
         old.unlink()
     return target.name

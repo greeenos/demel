@@ -4,8 +4,8 @@ from pathlib import Path
 from playwright.sync_api import sync_playwright, expect
 
 root = Path(__file__).resolve().parents[1]
-password = os.environ['VITAL_TEST_PASSWORD']  # password of the isolated test backend
-base = os.environ.get("VITAL_TEST_URL", "http://127.0.0.1:8208")
+password = os.environ['DEMEL_TEST_PASSWORD']  # password of the isolated test backend
+base = os.environ.get("DEMEL_TEST_URL", "http://127.0.0.1:8208")
 errors = []
 with sync_playwright() as p:
     browser = p.chromium.launch(headless=True)
@@ -92,11 +92,11 @@ with sync_playwright() as p:
     with page.expect_response(lambda r:r.url.endswith('/api/profile')) as updated:
         page.locator('#profile-form button[type=submit]').click()
     assert updated.value.request.post_data_json['offline_cache'] is True
-    page.wait_for_function("() => localStorage.getItem('vital-snapshot') !== null")
+    page.wait_for_function("() => localStorage.getItem('demel-snapshot') !== null")
     page.wait_for_timeout(500)
     page.reload()
     expect(page.locator('h1')).to_have_text('Settings')
-    page.wait_for_function("() => localStorage.getItem('vital-snapshot') !== null")
+    page.wait_for_function("() => localStorage.getItem('demel-snapshot') !== null")
     page.wait_for_function("() => navigator.serviceWorker.controller !== null",timeout=15000)
     context.set_offline(True)
     page.reload()
@@ -106,7 +106,7 @@ with sync_playwright() as p:
     expect(page.locator('h1')).to_have_text('Settings')
     page.locator('[data-action="logout"]').click()
     expect(page.locator('#login-form')).to_be_visible()
-    assert not page.evaluate("localStorage.getItem('vital-snapshot')")
+    assert not page.evaluate("localStorage.getItem('demel-snapshot')")
     assert not errors,errors
     print(json.dumps({"status":"passed","browser_errors":errors,"viewports":[320,390,430,1280],"flows":["login","profile","meal","water","vitals","sleep","phenoage","journal","plans","workout","AI without key","offline","logout"]}))
     browser.close()

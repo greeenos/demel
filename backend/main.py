@@ -46,10 +46,15 @@ def password_hash(password):
     return salt + ":" + hashlib.pbkdf2_hmac("sha256", password.encode(), bytes.fromhex(salt), 600000).hex()
 
 
+def session_cookie(request):
+    # shortcut: still reads the pre-rename cookie so nobody is logged out; drop vital_session once those sessions expire
+    return request.cookies.get("demel_session") or request.cookies.get("vital_session", "")
+
+
 def request_token(request):
     """Browsers send the session cookie; the desktop app sends its device token as a Bearer header."""
     header = request.headers.get("authorization", "")
-    return header[7:].strip() if header[:7].lower() == "bearer " else request.cookies.get("vital_session", "")
+    return header[7:].strip() if header[:7].lower() == "bearer " else session_cookie(request)
 
 
 def authenticated(token):
@@ -158,7 +163,7 @@ def new_session(days):
 
 
 def set_session_cookie(response, token, days):
-    response.set_cookie("vital_session", token, httponly=True, secure=APP_URL.startswith("https://"), samesite="lax", max_age=days * 86400, path="/")
+    response.set_cookie("demel_session", token, httponly=True, secure=APP_URL.startswith("https://"), samesite="lax", max_age=days * 86400, path="/")
 
 
 @app.post("/api/auth/login")
@@ -187,7 +192,8 @@ def adopt_device(request: Request, response: Response):
 @app.post("/api/auth/logout")
 def logout(request: Request, response: Response):
     with db.db() as c:
-        c.execute("DELETE FROM sessions WHERE token=?", (hashlib.sha256(request.cookies.get("vital_session", "").encode()).hexdigest(),))
+        c.execute("DELETE FROM sessions WHERE token=?", (hashlib.sha256(session_cookie(request).encode()).hexdigest(),))
+    response.delete_cookie("demel_session", path="/")
     response.delete_cookie("vital_session", path="/")
     return {"ok": True}
 
@@ -203,7 +209,7 @@ def change_password(body: PasswordChange, request: Request):
         raise HTTPException(403, "Current password is wrong.")
     db.put("password_hash", password_hash(body.password))
     with db.db() as c:
-        c.execute("DELETE FROM sessions WHERE token<>?", (hashlib.sha256(request.cookies.get("vital_session", "").encode()).hexdigest(),))
+        c.execute("DELETE FROM sessions WHERE token<>?", (hashlib.sha256(session_cookie(request).encode()).hexdigest(),))
     return {"ok": True}
 
 
@@ -364,7 +370,7 @@ def connections(body: Secrets):
 @app.get("/api/google/connect")
 def google_connect(request: Request):
     try:
-        return {"url": google_health.authorize_url(APP_URL, request.cookies["vital_session"])}
+        return {"url": google_health.authorize_url(APP_URL, session_cookie(request))}
     except ValueError as exc:
         raise HTTPException(400, str(exc))
 
@@ -372,7 +378,7 @@ def google_connect(request: Request):
 @app.get("/api/google/callback")
 async def google_callback(request: Request):
     pending = db.get("oauth_pending", {})
-    session = request.cookies.get("vital_session", "")
+    session = session_cookie(request)
     good = (authenticated(session) and pending.get("expires", 0) > time.time()
             and hmac.compare_digest(request.query_params.get("state", ""), pending.get("state", "invalid"))
             and hmac.compare_digest(hashlib.sha256(session.encode()).hexdigest(), pending.get("session", "")))
@@ -696,18 +702,18 @@ async def test_push():
 def export_data():
     with db.db() as c:
         chat = [dict(r) for r in c.execute("SELECT role,content,created FROM chat ORDER BY id")]
-    return JSONResponse({"format": "vital-1", "exported": db.now(), "profile": profile().model_dump(mode="json"), "entries": db.entries(),
+    return JSONResponse({"format": "demel-1", "exported": db.now(), "profile": profile().model_dump(mode="json"), "entries": db.entries(),
                          "google_measurements": google_data.summaries(), "chat": chat}, headers={"Content-Disposition": 'attachment; filename="demel-export.json"'})
 
 
 class ImportData(Model):
-    format: str = "vital-1"
+    format: str = "demel-1"
     entries: list[dict] = Field(max_length=20000)
 
 
 @app.post("/api/import")
 def import_data(body: ImportData):
-    if body.format != "vital-1":
+    if body.format not in ("demel-1", "vital-1"):  # vital-1 = exports from before the rename
         raise HTTPException(422, "Unsupported export format.")
     validated = []
     for row in body.entries:

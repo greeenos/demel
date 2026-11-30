@@ -18,13 +18,13 @@ point={'dailyHeartRateVariability':{'date':{'year':today.year,'month':today.mont
 google_data.store('daily-heart-rate-variability',[point],day,stop,'Europe/Prague')
 db.save(Entry(id='test-vo2',kind='vitals',day=today,data={'vo2max':39.7,'weight':81}))
 db.save(Entry(id=f'manual-nutrition_day-{day}',kind='nutrition_day',day=today,data={'complete':False}))
-password = os.environ['VITAL_TEST_PASSWORD']  # password of the isolated test backend
+password = os.environ['DEMEL_TEST_PASSWORD']  # password of the isolated test backend
 errors=[]
 with sync_playwright() as p:
  b=p.chromium.launch(headless=True)
  context=b.new_context(viewport={'width':390,'height':844},is_mobile=True,has_touch=True,locale='cs-CZ')
  page=context.new_page();page.on('pageerror',lambda e:errors.append(str(e)))
- page.goto(os.environ.get('VITAL_TEST_URL','http://127.0.0.1:8208'))
+ page.goto(os.environ.get('DEMEL_TEST_URL','http://127.0.0.1:8208'))
  page.locator('#login-form [name=password]').fill(password)
  page.locator('#login-form button[type=submit]').click()
  page.locator('.bottom-nav [data-action="nav:health"]').click()

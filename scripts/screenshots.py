@@ -1,12 +1,12 @@
 """Capture README screenshots from the in-browser demo (synthetic data only).
 
-Usage: VITAL_TEST_URL=http://127.0.0.1:8208 .venv/bin/python scripts/screenshots.py
+Usage: DEMEL_TEST_URL=http://127.0.0.1:8208 .venv/bin/python scripts/screenshots.py
 """
 import os
 from pathlib import Path
 from playwright.sync_api import sync_playwright
 
-base = os.environ.get("VITAL_TEST_URL", "http://127.0.0.1:8208")
+base = os.environ.get("DEMEL_TEST_URL", "http://127.0.0.1:8208")
 out = Path(__file__).resolve().parents[1] / "docs" / "screenshots"
 out.mkdir(parents=True, exist_ok=True)
 

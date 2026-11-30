@@ -80,7 +80,7 @@ def test_roundtrip_and_invalid_import_rolls_back(logged):
     assert logged.post("/api/import", json={"entries": rows}).status_code == 422
     assert len(db.entries()) == 1
     export = logged.get("/api/export").json()
-    assert export["format"] == "vital-1" and len(export["entries"]) == 1
+    assert export["format"] == "demel-1" and len(export["entries"]) == 1
     assert logged.delete("/api/entries/meal-test").status_code == 200
     assert logged.post("/api/import", json={"format": export["format"], "entries": export["entries"]}).status_code == 200
     assert db.entries()[0]["data"]["protein"] == 30
