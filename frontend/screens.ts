@@ -108,10 +108,16 @@ function stepsCard(s: Obj): string {
 }
 
 /* ---------- Home ---------- */
+// Pulsr-style glass capsule: thin progress arc + value; Recovery itself lives in the orb above.
+function capsule(s: Obj, k: Ring): string {
+ const v = ringValue(s, k), t = k === 'strain' ? s.rings?.target : null, c = 2 * Math.PI * 15;
+ return `<button class="cap" data-action="nav:${k}" aria-label="${RING[k].label} ${v ?? 'not available'}%"><svg viewBox="0 0 36 36" aria-hidden="true"><circle cx="18" cy="18" r="15" class="cap-track"/><circle cx="18" cy="18" r="15" stroke="${RING[k].c2}" stroke-dasharray="${(c * (v ?? 0) / 100).toFixed(1)} ${c.toFixed(1)}"/></svg><span><strong>${v == null ? '—' : fmt(v)}<small>%</small></strong><small>${RING[k].label}${t ? ` · ${t.low}–${t.high}` : ''}</small></span></button>`;
+}
+
 export function homeView(s: Obj, day: string): string {
  const r = s.rings || {};
  return `<div class="home-title"><label class="date-title"><span>${esc(dayTitle(s, day))}</span>${icon('chevron')}<input type="date" id="day-picker" value="${day}" max="${new Intl.DateTimeFormat('en-CA').format(new Date())}" aria-label="Pick a day"></label></div>
- <section class="rings-card"><button class="orb-btn" data-action="nav:recovery" aria-label="Recovery ${ringValue(s, 'recovery') ?? 'not available'}%">${orbView(ringValue(s, 'recovery'), r.rhr, RING.recovery.word)}</button>${r.bedtime ? `<p class="orb-bedtime">${icon('moon')}Bed by <b>${esc(r.bedtime.time)}</b> · ${hm(r.bedtime.need)} needed</p>` : ''}<div class="rings-row">${(['strain', 'recovery', 'sleep'] as Ring[]).map(k => `<button class="ring-btn" data-action="nav:${k}">${bigRing(ringValue(s, k), k, 'md', k === 'strain' ? r.target : null)}<span>${RING[k].label}</span></button>`).join('')}</div>${insight(s, 'home')}</section>
+ <section class="rings-card"><button class="orb-btn" data-action="nav:recovery" aria-label="Recovery ${ringValue(s, 'recovery') ?? 'not available'}%">${orbView(ringValue(s, 'recovery'), r.rhr, RING.recovery.word)}</button>${r.bedtime ? `<p class="orb-bedtime">${icon('moon')}Bed by <b>${esc(r.bedtime.time)}</b> · ${hm(r.bedtime.need)} needed</p>` : ''}<div class="caps">${(['sleep', 'strain'] as Ring[]).map(k => capsule(s, k)).join('')}</div>${insight(s, 'home')}</section>
  ${sectionHead('Stress & Energy')}${stressEnergy(s)}
  ${sectionHead('Nutrition')}${nutritionCard(s)}
  ${sectionHead('Health Monitor')}<div class="monitor-grid">${(r.monitor || []).map(monitorTile).join('')}</div>
