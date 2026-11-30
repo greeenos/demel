@@ -5,6 +5,7 @@ import { nav, meals, activities, todayView, healthView, nutritionView, workoutsV
 import { demoState } from './demo';
 import { launch, settle } from './water';
 import { mountOrb } from './orb';
+import { startEyes } from './eyes';
 import { homeView, ringDetail, journalView, fitnessView, biologyView, bioCategoryModal, bioConfidenceModal, methodModal, sessionModal, addMenu, askBar, type Ring } from './screens';
 import { adoptDevice, bindSip, followSips, sipView, startSipPage, type Sip } from './sip';
 
@@ -307,6 +308,7 @@ async function boot(){localStorage.removeItem('vital-snapshot');if(new URLSearch
 window.addEventListener('online',()=>{if(!demo&&state)load().catch(()=>{});});
 window.addEventListener('offline',()=>{offline=true;render();});
 boot();
+startEyes();
 
 /* Auto-update: reload when a newer build is deployed (checked on return to the app and every 5 min). */
 const currentBuild=document.querySelector<HTMLScriptElement>('script[src*="/assets/index-"]')?.getAttribute('src')||'';
