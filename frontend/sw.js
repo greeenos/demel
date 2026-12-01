@@ -1,6 +1,9 @@
-const CACHE='demel-shell-v8';
+/* Built by vite-plugin-pwa (injectManifest, vite.config.js): the build replaces self.__WB_MANIFEST with every
+   hashed file it emitted, so all of them are precached and each build gets its own cache name (no manual bump). */
+const PRECACHE=self.__WB_MANIFEST.map(e=>'/'+e.url.replace(/^\//,'')).filter(u=>u!=='/index.html');
+const CACHE='demel-shell-'+[...PRECACHE.join()].reduce((h,c)=>(h*31+c.charCodeAt(0))|0,0).toString(36);
 const SHELL=['/','/manifest.webmanifest','/icon-192.png','/icon-512.png'];
-self.addEventListener('install',event=>{event.waitUntil((async()=>{const cache=await caches.open(CACHE);await cache.addAll(SHELL);const html=await (await cache.match('/')).text();const assets=[...html.matchAll(/(?:src|href)="(\/assets\/[^\"]+)"/g)].map(m=>m[1]);await cache.addAll(assets);await self.skipWaiting();})());});
+self.addEventListener('install',event=>{event.waitUntil((async()=>{const cache=await caches.open(CACHE);await cache.addAll([...SHELL,...PRECACHE]);await self.skipWaiting();})());});
 self.addEventListener('activate',event=>{event.waitUntil((async()=>{for(const key of await caches.keys())if(/^(vital|demel)-shell-/.test(key)&&key!==CACHE)await caches.delete(key);await self.clients.claim();})());});
 self.addEventListener('fetch',event=>{const url=new URL(event.request.url);if(url.origin!==self.location.origin||url.pathname.startsWith('/api/')||event.request.method!=='GET')return;if(event.request.mode==='navigate'){event.respondWith(fetch(event.request).then(async r=>{if(r.ok)(await caches.open(CACHE)).put('/',r.clone());return r;}).catch(()=>caches.match('/')));return;}event.respondWith(caches.match(event.request).then(cached=>cached||fetch(event.request).then(async r=>{if(r.ok&&(url.pathname.startsWith('/assets/')||SHELL.includes(url.pathname)))(await caches.open(CACHE)).put(event.request,r.clone());return r;})));});
 self.addEventListener('push',event=>{event.waitUntil((async()=>{let data={title:'Demel',body:'Your summary is ready.',url:'/#today'};try{Object.assign(data,event.data.json());}catch{}await self.registration.showNotification(data.title,{body:data.body,tag:data.tag||'demel',icon:'/icon-192.png',badge:'/icon-192.png',data:{url:data.url}});})());});
