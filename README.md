@@ -77,7 +77,7 @@ Commercial health apps keep your data on their servers and hide how their scores
 **Everything else**
 - Google Health OAuth with token refresh, pagination, manual sync of up to 90 days and an automatic hourly sync. The last successful sync time is always visible.
 - Web Push notifications with your own VAPID keys: a morning summary, an evening check-in, hydration and movement reminders.
-- Installable PWA with an offline read-only copy (opt-in) and automatic updates when a new build is deployed.
+- Installable PWA: the app shell is precached on the first visit, an offline read-only copy of your data is opt-in, and a new deploy updates the app by itself.
 - JSON export and import, plus daily consistent SQLite backups kept for 14 days.
 
 <p align="center">
@@ -230,12 +230,14 @@ The JSON export (Settings → Your data) restores health entries by ID; profile,
 ## Tests
 
 ```sh
-.venv/bin/pip install pytest playwright && .venv/bin/playwright install chromium
+.venv/bin/pip install pytest
 .venv/bin/pytest -q          # backend: scores, PhenoAge, auth, sync, AI tools, regressions
 npm run build                # type check + production build
 ```
 
-The browser checks in `scripts/` need an isolated test backend. They create test records, so never point them at your real database:
+GitHub Actions runs the same pytest suite and build on every push (`.github/workflows/ci.yml`).
+
+The browser checks in `scripts/` also need Playwright (`pip install playwright`) and an isolated test backend. They create test records, so never point them at your real database:
 
 ```sh
 DATA_DIR=data-browser APP_URL=http://127.0.0.1:8208 PORT=8208 \
@@ -252,6 +254,8 @@ Set `PW_CHROMIUM` to any installed Chromium (e.g. Brave) if Playwright's own bro
 backend/
   main.py           FastAPI app: auth, API routes, AI chat and tool loop
   models.py         pydantic models for every entry type
+  engine.py         daily physiology: HR zones, strain, recovery, sleep, stress, training load
+  bioage.py         biological age
   scores.py         sleep / recovery / strain and daily aggregation
   analytics.py      fitness age, sleep debt, regularity, correlations
   age.py            Clinical PhenoAge and the study catalogue
@@ -264,23 +268,29 @@ backend/
 frontend/
   main.ts           state, actions, forms, motion system
   views.ts          screens
+  screens.ts        Home, ring details, Journal, Fitness, Biology
+  orb.ts            recovery orb (WebGL shader)
+  eyes.ts           ask-bar avatar eyes
+  demo.ts           synthetic demo data
+  sw.js             service worker (bundled by vite-plugin-pwa)
   insights.ts       Google data and long-term health views
   sip.ts            full-screen sip reminder (/?overlay=1)
   water.ts          hydration vessel and drop physics
   ui.ts             components, charts, wordmark
   icons.ts          generated Streamline duo icons
   style.css         the design system
-public/             logo, PWA manifest, service worker
+public/             logo, icons, PWA manifest
 desktop/            tray app for Windows, macOS and Linux (Tauri, GPL-3.0)
 docs/               design system and scientific method
 tests/              pytest suite
 scripts/            browser checks, screenshots, icon export
-.github/workflows/  desktop builds and releases
+.github/workflows/  CI (tests + build), desktop builds and releases
 ```
 
 ## Credits
 
 - Icons: [Streamline Flex](https://www.streamlinehq.com) (CC BY 4.0), recoloured.
+- Recovery orb shader: ported from [Pulsr](https://github.com/0xCodez/pulsr) by 0xCodez (MIT).
 - Wordmark: [Unbounded](https://fonts.google.com/specimen/Unbounded) (SIL Open Font License 1.1), converted to outlines.
 - Fitness reference: Kaminsky et al., FRIEND registry, Mayo Clinic Proceedings 2022.
 - PhenoAge: Levine et al., Aging 2018.
