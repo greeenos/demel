@@ -122,7 +122,7 @@ strong, b, .big-number { font-variant-numeric: tabular-nums; }
 
 /* Shared numeric face */
 .big-number, .ring-content strong, .score-text strong, .vital-stat strong, .inline-stats strong, .macro-mini strong, .calorie-total strong,
-.water-visual strong, .sleep-hero strong, .age-result > strong, .feeling-grid strong, .metric-tile > strong, .derived-card > strong,
+.sleep-hero strong, .age-result > strong, .feeling-grid strong, .metric-tile > strong, .derived-card > strong,
 .habit-index > strong, .habit-components b, .derived-row > b, .clock-result > b, .comparison strong, .chart-labels span:nth-child(2) {
   font-family: var(--font-num);
   font-variant-numeric: tabular-nums;
@@ -454,26 +454,6 @@ main { max-width: 1140px; margin: 0 auto; padding: 18px 40px 0; }
 .coach-teaser h2 { font-size: 16px; }
 .coach-teaser p { margin-top: 3px; font-size: 13px; color: var(--muted); }
 
-/* Hydration */
-.water-visual { display: flex; align-items: center; gap: 18px; margin: 2px 0 4px; }
-.water-visual > span {
-  width: 60px; height: 66px; display: grid; place-items: center; border-radius: 20px; color: var(--blue);
-  background: radial-gradient(circle at 50% 70%, color-mix(in srgb, var(--blue) 26%, transparent), color-mix(in srgb, var(--blue) 8%, transparent));
-  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--blue) 22%, transparent), 0 0 24px -6px color-mix(in srgb, var(--blue) 55%, transparent);
-}
-.water-visual > span .icon { width: 30px; height: 30px; }
-.water-visual strong { font-size: 36px; font-weight: 640; line-height: 1.1; letter-spacing: -.035em; }
-.water-visual strong small { font-family: var(--font); font-size: 16px; font-weight: 500; color: var(--muted); }
-.water-visual p { margin-top: 2px; font-size: 12.5px; color: var(--muted); }
-.sip-reminder {
-  margin-top: 18px; padding: 16px 18px; border-radius: 18px;
-  background: color-mix(in srgb, var(--blue) 10%, transparent); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--blue) 24%, transparent);
-}
-.sip-reminder strong { color: var(--blue); }
-.sip-reminder p { margin-top: 2px; font-size: 13px; color: var(--muted); }
-.sip-reminder .button-row { margin-top: 12px; }
-.drinky-card .chart { margin-top: 24px; }
-
 details { margin-top: 18px; }
 summary {
   display: flex; align-items: center; gap: 8px; list-style: none; cursor: pointer;
@@ -770,13 +750,6 @@ body[data-route=coach] .view-content { display: block; }
 .status-dot.connected { background: var(--green); box-shadow: 0 0 0 3px color-mix(in srgb, var(--green) 20%, transparent), 0 0 10px var(--green); }
 .connection-status ~ .muted { margin-bottom: 16px; }
 
-.weekdays { display: flex; flex-wrap: wrap; gap: 8px; margin: 14px 0 22px; padding: 12px; border: 0; border-radius: 18px; background: var(--well); box-shadow: var(--well-shadow); }
-.weekdays legend { float: left; width: 100%; margin-bottom: 6px; font-size: 12.5px; font-weight: 560; color: var(--muted); }
-.weekdays label { position: relative; display: inline-flex; align-items: center; justify-content: center; min-width: 44px; height: 36px; padding: 0 10px; border-radius: 12px; font-size: 13px; font-weight: 600; color: var(--muted); cursor: pointer; }
-.weekdays input { position: absolute; inset: 0; margin: 0; opacity: 0; cursor: pointer; }
-.weekdays label:has(input:checked) { color: var(--text); background: var(--raised); box-shadow: var(--raised-shadow); }
-.weekdays label:has(input:focus-visible) { outline: 2px solid var(--orange); outline-offset: 2px; }
-
 /* ---------- Sheet (dialog) ---------- */
 .sheet {
   width: 620px; max-width: calc(100% - 28px); max-height: 90dvh; padding: 0; border: 1px solid var(--border-strong); border-radius: 28px;
@@ -1018,7 +991,6 @@ body[data-route=coach] .view-content { display: block; }
   .age-details span { padding: 10px 6px; font-size: 10.5px; }
   .age-details b { font-size: 11.5px; }
   .calorie-total strong { font-size: 50px; }
-  .water-visual strong { font-size: 34px; }
   .workout-intro { gap: 14px; }
   .activity-art { width: 64px; height: 64px; border-radius: 21px; }
   .activity-art .icon { width: 30px; height: 30px; }
@@ -1200,31 +1172,6 @@ body[data-route=coach] .view-content { display: block; }
 @media (max-width: 900px) { .sidebar .sync-status:not(.compact) { justify-content: center; padding: 12px; } .sidebar .sync-text, .sidebar .sync-status .icon { display: none; } }
 @media (max-width: 370px) { .sync-status.compact .sync-text b { font-size: 11.5px; } }
 
-/* ---------- Water vessel & effects ---------- */
-.water-visual > .water-vessel { width: 66px; height: 80px; flex-shrink: 0; filter: drop-shadow(0 10px 22px color-mix(in srgb, var(--blue) 30%, transparent)); }
-.water-vessel svg { display: block; width: 100%; height: 100%; overflow: visible; }
-.vessel-shell { fill: color-mix(in srgb, var(--blue) 9%, rgba(255, 255, 255, .025)); }
-.vessel-rim { fill: none; stroke: color-mix(in srgb, var(--blue) 50%, rgba(255, 255, 255, .15)); stroke-width: 1.4; }
-.vessel-gloss { fill: none; stroke: rgba(255, 255, 255, .5); stroke-width: 2; stroke-linecap: round; }
-.waves { transform-box: fill-box; transform-origin: 50% 0; }
-.wave { animation: wave-move 3.4s linear infinite; }
-.wave-back { opacity: .5; animation-duration: 5.2s; animation-direction: reverse; transform: translateX(-24px); }
-@keyframes wave-move { from { transform: translateX(0); } to { transform: translateX(-64px); } }
-.slosh .waves { animation: slosh 1.4s cubic-bezier(.3, .7, .4, 1); }
-@keyframes slosh { 0% { transform: scaleY(1); } 16% { transform: scaleY(3.2); } 38% { transform: scaleY(.35); } 60% { transform: scaleY(1.9); } 80% { transform: scaleY(.75); } 100% { transform: scaleY(1); } }
-.bubble { fill: rgba(255, 255, 255, .55); animation: bubble 3.6s ease-in infinite; transform-box: fill-box; }
-.bubble.b2 { animation-duration: 4.4s; animation-delay: 1.2s; }
-.bubble.b3 { animation-duration: 5.1s; animation-delay: 2.3s; }
-@keyframes bubble { 0% { transform: translateY(26px); opacity: 0; } 15% { opacity: .9; } 90% { opacity: .5; } 100% { transform: translateY(-2px); opacity: 0; } }
-.water-card .water-visual strong { display: inline-block; min-width: 3.2ch; }
-
-#fx { position: fixed; inset: 0; z-index: 1500; overflow: hidden; pointer-events: none; }
-.fx-drop { position: absolute; left: 0; top: 0; will-change: transform; filter: drop-shadow(0 0 10px rgba(116, 176, 242, .75)); }
-.fx-drop svg { display: block; width: 100%; height: 100%; }
-.fx-ripple { position: absolute; width: 46px; height: 12px; margin: -6px 0 0 -23px; border-radius: 50%; border: 2px solid rgba(170, 215, 255, .85); box-shadow: 0 0 12px rgba(116, 176, 242, .6); }
-.fx-dot { position: absolute; width: 6px; height: 6px; margin: -3px 0 0 -3px; border-radius: 50%; background: #a8dcff; box-shadow: 0 0 6px #74b0f2; }
-.fx-label { position: absolute; font-family: var(--font-num); font-size: 16px; font-weight: 700; color: #cbe8ff; text-shadow: 0 0 14px rgba(116, 176, 242, .9); white-space: nowrap; }
-.fx-glow { position: absolute; width: 90px; height: 90px; margin: -45px 0 0 -45px; border-radius: 50%; background: radial-gradient(circle, rgba(140, 200, 255, .55), transparent 65%); }
 .top-actions .sync-status.compact { display: none; }
 @media (max-width: 700px) { .top-actions .sync-status.compact { display: flex; } }
 
@@ -1249,22 +1196,6 @@ form.spaced { margin-top: 20px; }
 }
 .logged-chip .icon { width: 13px; height: 13px; }
 .msg-cost { flex-shrink: 0; margin-left: auto; font-size: 11px; font-weight: 560; color: var(--faint); font-variant-numeric: tabular-nums; }
-
-/* ---------- Hydration figure ---------- */
-.water-actions { margin: 0 0 18px; }
-.water-actions .btn { flex: 1 1 auto; }
-.water-visual { align-items: center; gap: 22px; }
-.water-visual > .water-vessel { width: 82px; height: 160px; filter: drop-shadow(0 12px 26px color-mix(in srgb, var(--blue) 28%, transparent)); }
-.water-readout { flex: 1; min-width: 0; }
-.water-readout .progress { margin-top: 14px; }
-.vessel-shell { fill: color-mix(in srgb, var(--blue) 8%, rgba(255, 255, 255, .02)); }
-.vessel-rim { fill: none; stroke: color-mix(in srgb, var(--blue) 55%, rgba(255, 255, 255, .2)); stroke-width: 1.6; stroke-linejoin: round; stroke-linecap: round; }
-.vessel-gloss { stroke-width: 2.2; opacity: .7; }
-.fx-ripple { width: 30px; height: 9px; margin: -4.5px 0 0 -15px; }
-@media (max-width: 700px) {
-  .water-actions { display: grid; grid-template-columns: repeat(2, 1fr); }
-  .water-visual > .water-vessel { width: 74px; height: 144px; }
-}
 
 /* Keep scrolled-to / focused content above the floating bottom navigation on phones. */
 @media (max-width: 700px) {
@@ -1542,23 +1473,6 @@ body[data-bevel] .page-heading { display: none; }
   .stress-stats strong { font-size: 28px; }
   .gauge { width: 100px; height: 100px; }
 }
-
-/* Full-screen sip reminder: desktop overlay windows (?overlay=1), tapped notifications, and over the open app. */
-.sip-overlay { position: fixed; inset: 0; z-index: 90; display: grid; place-items: center; overflow: auto; padding: max(24px, env(safe-area-inset-top)) 24px max(24px, env(safe-area-inset-bottom)); background: var(--bg-glow), var(--bg); animation: sip-in .35s var(--ease-out); }
-.sip-box { width: min(560px, 100%); display: grid; justify-items: center; gap: 14px; text-align: center; }
-.sip-box h1 { margin: 0; font-size: clamp(36px, 6vw, 60px); font-weight: 680; letter-spacing: -.045em; line-height: 1.02; }
-.sip-box > p { margin: 0; max-width: 34ch; color: var(--muted); font-size: 17px; }
-.sip-box .brand .wordmark { height: 24px; }
-.sip-figure .water-vessel { width: 92px; height: 180px; filter: drop-shadow(0 14px 30px color-mix(in srgb, var(--blue) 32%, transparent)); }
-.sip-meter { width: min(320px, 80%); height: 8px; overflow: hidden; border-radius: 99px; background: color-mix(in srgb, var(--muted) 22%, transparent); }
-.sip-meter span { display: block; height: 100%; border-radius: inherit; background: var(--blue); }
-.sip-box .button-row { justify-content: center; margin-top: 8px; }
-.sip-box .btn.primary { padding-inline: 26px; font-size: 17px; }
-.sip-keys { margin: 4px 0 0; font-size: 12.5px; color: var(--muted); opacity: .75; }
-.sip-overlay.calm h1 { font-size: clamp(28px, 4vw, 42px); }
-@media (hover: none) { .sip-keys { display: none; } }
-@media (prefers-reduced-motion: reduce) { .sip-overlay { animation: none; } }
-@keyframes sip-in { from { opacity: 0; transform: scale(.985); } }
 
 /* Recovery orb (WebGL, frontend/orb.ts); the CSS glow is the fallback without WebGL */
 .orb-btn { display: block; margin: 0 auto; padding: 0; border: 0; background: none; color: inherit; cursor: pointer; }

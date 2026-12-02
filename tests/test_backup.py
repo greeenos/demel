@@ -5,7 +5,7 @@ from datetime import date
 
 
 def test_consistent_backup_preserves_rows(logged):
-    db.save(Entry(kind="water", day=date.today(), data={"ml": 250}))
+    db.save(Entry(kind="vitals", day=date.today(), data={"rhr": 55}))
     filename = db.backup()
     with sqlite3.connect(db.DATA_DIR / "backups" / filename) as connection:
         assert connection.execute("PRAGMA integrity_check").fetchone()[0] == "ok"

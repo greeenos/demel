@@ -8,7 +8,7 @@ def daily(entries):
     days = {}
     # Google first; a manual daily record explicitly overrides its non-null fields.
     for e in sorted(entries, key=lambda e: (e["source"] == "manual", e.get("updated", ""))):
-        day = days.setdefault(e["day"], {"day": e["day"], "water": 0, "calories": 0, "protein": 0,
+        day = days.setdefault(e["day"], {"day": e["day"], "calories": 0, "protein": 0,
                                         "carbs": 0, "fat": 0, "fiber": 0, "workout_minutes": 0, "load": 0})
         d, kind = e["data"], e["kind"]
         if kind == "vitals":
@@ -20,8 +20,6 @@ def daily(entries):
         elif kind == "meal":
             for key in ("calories", "protein", "carbs", "fat", "fiber"):
                 day[key] += d.get(key, 0)
-        elif kind == "water":
-            day["water"] += d["ml"]
         elif kind == "workout":
             day["workout_minutes"] += d["minutes"]
             if d.get("rpe") is not None:
@@ -36,7 +34,7 @@ def clamp(v):
 
 
 def dashboard(entries, profile, on, hr=None, steps=None, measurements=None):
-    """Rings for one day. Minute heart rate/steps are optional (tests and notifications may omit them)."""
+    """Rings for one day. Minute heart rate/steps are optional (tests may omit them)."""
     from .engine import compute
     days = daily(entries)
     current = days.get(on, {"day": on})

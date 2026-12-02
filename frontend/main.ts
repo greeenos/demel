@@ -3,11 +3,9 @@ import { metricDetail } from './insights';
 import { type Obj, esc, fmt, icon, button, input, number, select, toggle, wordmark } from './ui';
 import { nav, meals, activities, todayView, healthView, nutritionView, workoutsView, coachView, settingsView, chatMeta } from './views';
 import { demoState } from './demo';
-import { launch, settle } from './water';
 import { mountOrb } from './orb';
 import { startEyes } from './eyes';
 import { homeView, ringDetail, journalView, fitnessView, biologyView, bioCategoryModal, bioConfidenceModal, methodModal, sessionModal, addMenu, askBar, type Ring } from './screens';
-import { adoptDevice, bindSip, followSips, sipView, startSipPage, type Sip } from './sip';
 
 const app=document.querySelector<HTMLDivElement>('#app')!;
 let state:Obj|null=null, demo=false, offline=false, busy=false, healthTab='vitals';
@@ -16,7 +14,6 @@ let selectedDay=todayStr(),lastToday=selectedDay;
 let route=location.hash.startsWith('#device=')?'today':location.hash.slice(1)||'today';
 let activeImage:string|null=null;
 let historyEntries:Obj[]=[];
-let pendingWater:number|null=null;
 let enter:''|'up'|'next'|'prev'='up';
 const pillPrev:Record<string,{x:number,y:number,w:number,h:number}>={};
 const reducedMotion=()=>matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -47,20 +44,9 @@ async function api(path:string,method='GET',body?:unknown):Promise<any>{
  const data=await r.json().catch(()=>({detail:'The server returned an invalid response.'}));
  if(!r.ok){let message=data.detail;if(Array.isArray(message))message=message.map((e:Obj)=>`${e.loc?.slice(1).join('.')}: ${e.msg}`).join('; ');throw new Error(message||'Request failed.');}return data;
 }
-/* Full-screen sip reminder over the open app (the desktop app shows the same page on every monitor). */
-const sipLayer=document.createElement('div');sipLayer.id='sip-layer';
-let stopSips:(()=>void)|null=null;
-function showSip(s:Sip|null){
- if(!s){sipLayer.querySelector('.sip-full')?.remove();return;}
- if(s.due){sipLayer.innerHTML=sipView(s,false);if(!sipLayer.isConnected)document.body.append(sipLayer);sipLayer.querySelector<HTMLElement>('[data-sip=drink]')?.focus();}
- else if(sipLayer.isConnected){sipLayer.remove();sipLayer.innerHTML='';}
-}
-bindSip(sipLayer,s=>{showSip(s);if(s&&!s.due)load().catch(()=>{});},message=>toast(message,true));
-async function load(before?:Promise<unknown>){
+async function load(){
  state=await api('/state?day='+selectedDay);offline=false;
- if(!stopSips&&!demo)stopSips=followSips(showSip);
  if(state!.profile.offline_cache)localStorage.setItem('demel-snapshot',JSON.stringify(state));else localStorage.removeItem('demel-snapshot');
- if(before)await before.catch(()=>{});
  render();
 }
 function render(){
@@ -78,7 +64,6 @@ function render(){
  <div class="dock">${current==='coach'?'':askBar()}<div class="dock-row"><nav class="bottom-nav" aria-label="Mobile navigation">${nav.map(([k,l,i])=>`<button class="${activeNav===k?'active':''}" style="--c:${navColor[k]}" data-action="nav:${k}" aria-label="${l}" ${activeNav===k?'aria-current="page"':''}>${icon(i)}<span>${l}</span></button>`).join('')}</nav><button class="fab" data-action="add-menu" aria-label="Add">${icon('plus')}</button></div></div>`;
  if(labsOpen)app.querySelector('.optional-labs')?.setAttribute('open','');
  if(current==='coach')app.querySelector('.chat-messages')?.scrollTo({top:100000});
- if(pendingWater!==null){const from=pendingWater;pendingWater=null;settle(from);}
  const anim=enter;enter='';motion(anim);
  mountOrb(app);
  fetchInsights();
@@ -129,7 +114,7 @@ function motion(anim:''|'up'|'next'|'prev'){
  app.querySelector('.page-heading')?.classList.add('enter-head');
  const cards=Array.from(vc.querySelectorAll<HTMLElement>('.card, :scope > .tabs, .chat-workspace'));
  cards.forEach((c,i)=>{const n=Math.min(i,9);c.style.setProperty('--i',String(n));
-  c.querySelectorAll<HTMLElement>('.score-text strong, .big-number, .vital-stat strong, .inline-stats strong, .macro-mini strong, .calorie-total strong, .metric-tile > strong, .habit-index > strong, .feeling-grid strong, .derived-card > strong, .water-num, .sleep-hero strong, .age-result > strong').forEach(el=>countUp(el,n*55+180));});
+  c.querySelectorAll<HTMLElement>('.score-text strong, .big-number, .vital-stat strong, .inline-stats strong, .macro-mini strong, .calorie-total strong, .metric-tile > strong, .habit-index > strong, .feeling-grid strong, .derived-card > strong, .sleep-hero strong, .age-result > strong').forEach(el=>countUp(el,n*55+180));});
  setTimeout(()=>{vc.classList.remove('enter');delete vc.dataset.dir;app.querySelector('.page-heading')?.classList.remove('enter-head');cards.forEach(c=>c.style.removeProperty('--i'));},1900);
 }
 function syncStatus(s:Obj,compact=false):string{
@@ -157,7 +142,7 @@ function entryForm(kind:string,entry?:Obj,preset?:Obj){
  if(!state)return;
  const old=entry||(['vitals','sleep','journal'].includes(kind)?state.entries.find((e:Obj)=>e.kind===kind&&e.day===selectedDay&&e.source==='manual'):null);
  const d=preset||old?.data||{},day=old?.day||selectedDay;
- const titles:Obj={meal:'Log meal',food:'My food',vitals:'Log measurements',sleep:'Log sleep',workout:'Log workout',plan:'Training plan',journal:'Today’s check-in',exercise:'Custom exercise',water:'Add water',lab:'Blood test',clock:'Lab result'};
+ const titles:Obj={meal:'Log meal',food:'My food',vitals:'Log measurements',sleep:'Log sleep',workout:'Log workout',plan:'Training plan',journal:'Today’s check-in',exercise:'Custom exercise',lab:'Blood test',clock:'Lab result'};
  let fields='';
  if(kind==='meal'||kind==='food')fields=`${input('name','Meal name',d.name||'','required maxlength="180"')}${select('meal','Meal',meals,d.meal||'snack')}<div class="form-grid">${number('grams','Whole portion weight (g)',d.grams??100,'min="1" max="10000" required')}${number('calories','Whole portion energy (kcal)',d.calories??'','min="0" max="10000" required')}${number('protein','Protein, whole portion (g)',d.protein??0,'min="0" max="1000" required')}${number('carbs','Carbs, whole portion (g)',d.carbs??0,'min="0" max="2000" required')}${number('fat','Fat, whole portion (g)',d.fat??0,'min="0" max="1000" required')}${number('fiber','Fiber, whole portion (g)',d.fiber??0,'min="0" max="300" required')}</div><p class="field-hint">Enter all nutrition values for the whole portion above.</p>${textArea('notes','Note',d.notes)}${kind==='meal'?toggle('save_food','Also save to my foods',false):''}`;
  if(kind==='vitals')fields=`<div class="form-grid">${Object.entries(metricLabels).map(([key,[label,unit,min,max]])=>number(key,`${label}${unit?' ('+unit+')':''}`,d[key]??'',`min="${min}" max="${max}"`)).join('')}</div><p class="field-hint">Only fill in values you actually measured. A manual entry overrides Google data for this day.</p>`;
@@ -165,7 +150,6 @@ function entryForm(kind:string,entry?:Obj,preset?:Obj){
  if(kind==='workout'||kind==='plan')fields=`${input('name',kind==='plan'?'Plan name':'Workout name',d.name||'','required maxlength="160"')}${select('activity','Activity type',activities,activities.some(([k])=>k===d.activity)?d.activity:'other')}<div class="form-grid">${number('minutes','Duration (min)',d.minutes??45,'min="0.1" max="1440" required')}${kind==='workout'?`${number('rpe','Effort RPE (1–10)',d.rpe??'','min="1" max="10" step="1"')}${number('calories','Energy burned (kcal)',d.calories??'','min="0" max="15000"')}${number('distance_km','Distance (km)',d.distance_km??'','min="0" max="1500"')}${number('avg_hr','Average heart rate (bpm)',d.avg_hr??'','min="20" max="250"')}`:''}</div>${kind==='workout'?'<p class="field-hint">RPE: 1 = very easy, 10 = maximum. Without RPE this workout does not count towards the strain score.</p>':''}<div class="sets-header"><h3>Exercises and sets</h3>${button('Choose exercise','choose-exercise','subtle','workout')}${button('Add set','add-set','subtle','plus')}</div><div id="sets-list">${(d.sets||[]).map((set:Obj)=>setRow(set)).join('')}</div>${kind==='workout'?`<div class="workout-timer"><span id="timer-label">Stopwatch: 00:00</span>${button('Start','timer-start','secondary','clock')}${button('Pause','timer-pause','subtle')}${button('Use time','timer-apply','subtle')}</div>`:''}<div class="rest-timer"><span id="rest-label" aria-live="polite">Rest between sets</span>${button('60 s','rest:60','secondary')}${button('90 s','rest:90','secondary')}${button('Cancel','rest:0','subtle')}</div>${textArea('notes','Note',d.notes)}`;
  if(kind==='journal')fields=`<div class="form-grid">${select('mood','Mood',[['1','1 · Very low'],['2','2 · Low'],['3','3 · Neutral'],['4','4 · Good'],['5','5 · Great']],String(d.mood||3))}${select('energy','Energy',[['1','1 · Exhausted'],['2','2 · Low'],['3','3 · Medium'],['4','4 · Good'],['5','5 · Full of energy']],String(d.energy||3))}${select('stress','Stress',[['1','1 · Calm'],['2','2 · Low'],['3','3 · Medium'],['4','4 · High'],['5','5 · Very high']],String(d.stress||3))}${number('caffeine','Caffeine (mg)',d.caffeine||0,'min="0" max="1500" required')}${number('meditation','Meditation (min)',d.meditation||0,'min="0" max="300" required')}</div>${toggle('alcohol','Alcohol',!!d.alcohol)}${toggle('illness','Illness / cold',!!d.illness)}${textArea('notes','What shaped your day?',d.notes)}`;
  if(kind==='exercise')fields=`${input('name','Exercise name',d.name||'','required maxlength="180"')}${input('equipment','Equipment',d.equipment||'')}${input('muscle','Muscle group',d.muscle||'')}${textArea('instructions','How to do it',d.instructions)}`;
- if(kind==='water')fields=number('ml','Water (ml)',d.ml||250,'min="1" max="3000" required step="1"');
  if(kind==='lab')fields=`<div class="notice">All 9 values must come from a single blood draw. Check the units carefully against your lab report. CRP below the detection limit cannot be entered as zero.</div><div class="form-grid">${Object.entries(labLabels).map(([key,[label,unit,max]])=>number(key,`${label} (${unit})`,d[key]??'',`min="0.001" max="${max}" required`)).join('')}</div><p class="field-hint">Convert ALP in µkat/L to U/L by multiplying by 60, and albumin in g/dL by multiplying by 10. Enter RDW in %, not RDW-SD in fL. Enter CRP in mg/L; the app converts it to mg/dL.</p>${textArea('notes','Lab / note',d.notes)}`;
  if(kind==='clock')fields=`${select('method','Method',['Horvath','Hannum','DNAm PhenoAge','GrimAge','GrimAge2','DunedinPACE','KDM','Other'].map(x=>[x,x]),d.method||'DunedinPACE')}${number('value','Result (years; a ratio for DunedinPACE)',d.value??'','min="0.1" max="150" required')}${input('lab','Lab / provider',d.lab||'','required maxlength="160"')}<p class="field-hint">DunedinPACE is not an age: enter e.g. 0.90. For other methods enter the age in years from the report.</p>${textArea('notes','Note on the result',d.notes)}`;
  modal(titles[kind],`<form id="entry-form" data-kind="${kind}" data-id="${esc(old?.id||'')}">${input('day',kind==='lab'?'Draw date':'Date',day,'type="date" required max="'+todayStr()+'"')}${fields}<div class="sheet-actions"><button class="btn primary" type="submit">${icon('check')}Save ${kind==='plan'?'plan':'entry'}</button>${old?button('Delete','delete:'+old.id,'subtle danger','trash'):button('Cancel','close','subtle')}</div><p class="form-error" role="alert"></p></form>`);
@@ -180,8 +164,6 @@ function library(){const foods=[...foodBasics,...state!.entries.filter((e:Obj)=>
 
 async function action(value:string,target?:HTMLElement){
  if(value.startsWith('rest:')){restUntil=Number(value.slice(5))?Date.now()+Number(value.slice(5))*1000:0;const label=document.querySelector('#rest-label');if(label&&!restUntil)label.textContent='Rest between sets';return;}
- if(value==='hydration-settings'){const h=state!.hydration?.settings||{enabled:true,sip_ml:50,start:540,end:1260,days:[0,1,2,3,4,5,6]};const time=(m:number)=>String(Math.floor(Math.min(m,1439)/60)).padStart(2,'0')+':'+String(Math.min(m,1439)%60).padStart(2,'0');modal('Hydration schedule',`<form id="hydration-form">${toggle('enabled','Reminders through the day',h.enabled)}${number('sip_ml','Sip size (ml)',h.sip_ml,'min="1" max="1000" required')}${number('water_goal','Daily goal (ml)',state!.profile.water_goal,'min="250" max="8000" required')}<div class="form-grid">${input('start','From',time(h.start),'type="time" required')}${input('end','Until',time(h.end),'type="time" required')}</div><fieldset class="weekdays"><legend>Reminder days</legend>${['Sun','Mon','Tue','Wed','Thu','Fri','Sat'].map((label,i)=>`<label><input type="checkbox" name="weekday" value="${i}" ${h.days.includes(i)?'checked':''}>${label}</label>`).join('')}</fieldset><p class="field-hint">The interval adapts to your remaining goal and time. For alerts outside the app, enable push and turn on notifications in settings.</p><button type="submit" class="btn primary">Save schedule</button><p class="form-error" role="alert"></p></form>`);return;}
- if(value.startsWith('hydrate:')){await api('/hydration/'+value.slice(8),'POST');await load();return;}
  if(value==='exercise-library'){const exercises=state!.entries.filter((e:Obj)=>e.kind==='exercise');modal('Exercise library',`${button('Add your own exercise','add:exercise','secondary','plus')}${input('search','Search exercises','','id="exercise-search" type="search"')}<div class="exercise-list">${exercises.map((e:Obj)=>`<details class="exercise-item"><summary>${esc(e.data.name)}<small>${esc(e.data.muscle)} · ${esc(e.data.equipment)}</small></summary><p>${esc(e.data.instructions)}</p>${button('Edit','edit:'+e.id,'subtle')}</details>`).join('')}</div>`);return;}
  if(value==='choose-exercise'){let list=sheet.querySelector('#exercise-picker');if(list){list.remove();return;}sheet.querySelector('#sets-list')!.insertAdjacentHTML('beforebegin',`<div id="exercise-picker">${input('search','Search exercises','','id="exercise-search" type="search"')}<div class="exercise-list">${state!.entries.filter((e:Obj)=>e.kind==='exercise').map((e:Obj)=>`<button type="button" class="exercise-item" data-action="pick-exercise:${esc(e.id)}">${esc(e.data.name)}</button>`).join('')}</div></div>`);return;}
  if(value.startsWith('pick-exercise:')){const e=state!.entries.find((e:Obj)=>e.id===value.slice(14));if(e)sheet.querySelector('#sets-list')!.insertAdjacentHTML('beforeend',setRow({name:e.data.name,exercise_id:e.id.replace('opengym-ex-','')}));sheet.querySelector('#exercise-picker')?.remove();return;}
@@ -209,7 +191,6 @@ async function action(value:string,target?:HTMLElement){
  if(value.startsWith('day:')){const d=new Date(selectedDay+'T12:00:00');d.setDate(d.getDate()+Number(value.slice(4)));const next=new Intl.DateTimeFormat('en-CA').format(d);if(next>todayStr())return;selectedDay=next;enter=Number(value.slice(4))>0?'next':'prev';if(demo){state=demoState(selectedDay);render();}else await load();return;}
  if(value==='exit-demo'){demo=false;state=null;loginView();return;}
  if(value==='demo'){demo=true;enter='up';state=demoState(selectedDay);route='today';render();return;}
- if(value.startsWith('water:')){await addWater(Number(value.slice(6)),target);return;}
  if(value.startsWith('delete:')){if(!confirm('Delete this entry?'))return;await api('/entries/'+encodeURIComponent(value.slice(7)),'DELETE');sheet.close();await load();toast('Entry deleted.');return;}
  if(value==='add-set'){sheet.querySelector('#sets-list')!.insertAdjacentHTML('beforeend',setRow());return;}
  if(value==='remove-set'){target?.closest('.set-row')?.remove();return;}
@@ -230,10 +211,8 @@ async function action(value:string,target?:HTMLElement){
  if(value==='remove-ai-key'){if(!confirm('Remove the saved OpenRouter key?'))return;await api('/connections','PUT',{openrouter:''});await load();return;}
  if(value==='recommended-model'){(document.querySelector('#ai-form [name=ai_model]') as HTMLInputElement).value='anthropic/claude-haiku-5.5';toast('Model selected. Save the AI settings to confirm.');return;}
  if(value==='load-models'){const r=await api('/ai/models');document.querySelector('#ai-models')!.innerHTML=r.models.map((m:Obj)=>`<option value="${esc(m.id)}">${esc(m.name)}${m.vision?' · images':''}</option>`).join('');toast('Models loaded. Start typing in the model ID field.');return;}
- if(value==='enable-push'){await enablePush();return;}
- if(value==='test-push'){await api('/push/test','POST');toast('Test notification sent.');return;}
  if(value==='export'){if(demo)throw new Error('The demo contains none of your data.');location.assign('/api/export');return;}
- if(value==='logout'){await api('/auth/logout','POST');localStorage.removeItem('demel-snapshot');stopSips?.();stopSips=null;showSip({due:false} as Sip);state=null;loginView();return;}
+ if(value==='logout'){await api('/auth/logout','POST');localStorage.removeItem('demel-snapshot');state=null;loginView();return;}
  if(value.startsWith('ask:')){await sendChat(value.slice(4));return;}
  if(value==='clear-chat'){if(!confirm('Clear the AI chat history?'))return;await api('/ai/chat','DELETE');await load();return;}
 }
@@ -263,7 +242,6 @@ document.addEventListener('submit',async e=>{
   if(kind==='meal'||kind==='food')fieldsNumeric(data,['calories','protein','carbs','fat','fiber','grams']);
   if(kind==='lab')fieldsNumeric(data,Object.keys(labLabels));
   if(kind==='clock')fieldsNumeric(data,['value']);
-  if(kind==='water')fieldsNumeric(data,['ml']);
   if(kind==='sleep'){data.minutes=Number(data.sleep_hours)*60;data.in_bed_minutes=data.bed_hours===''?null:Number(data.bed_hours)*60;data.quality=data.quality?Number(data.quality):null;data.stages=[];delete data.sleep_hours;delete data.bed_hours;}
   if(kind==='journal'){fieldsNumeric(data,['mood','energy','stress','caffeine','meditation']);data.alcohol=checked('alcohol');data.illness=checked('illness');const old=state!.entries.find((e:Obj)=>e.id===entryId);if(old){data.habits=old.data.habits||{};if(old.data.alcohol_drinks!=null)data.alcohol_drinks=data.alcohol?old.data.alcohol_drinks:0;}}
   if(kind==='workout'||kind==='plan'){
@@ -271,16 +249,13 @@ document.addEventListener('submit',async e=>{
    data.sets=Array.from(form.querySelectorAll<HTMLElement>('.set-row')).map(row=>({...JSON.parse(row.dataset.original||'{}'),name:(row.querySelector('[name="set_name"]') as HTMLInputElement).value,reps:Number((row.querySelector('[name="set_reps"]') as HTMLInputElement).value),weight:Number((row.querySelector('[name="set_weight"]') as HTMLInputElement).value),done:(row.querySelector('[name="set_done"]') as HTMLInputElement).checked}));
    for(const k of ['set_name','set_reps','set_weight','set_done'])delete data[k];
   }
-  if(kind==='water'&&!entryId&&day===selectedDay){sheet.close();await addWater(Number(data.ml),null);return;}
   await api('/entries','POST',{kind,day,data,...(entryId?{id:entryId}:{})});
   if(saveFood)await api('/entries','POST',{kind:'food',day,data});
   sheet.close();await load();if(kind==='lab'||kind==='clock')document.querySelector('.optional-labs')?.setAttribute('open','');toast('Entry saved.');
  }
- if(form.id==='hydration-form'){const time=(v:string)=>{const [h,m]=v.split(':').map(Number);return h*60+m;};const settings={enabled:checked('enabled'),sip_ml:Number(data.sip_ml),start:time(data.start),end:data.end==='23:59'?1440:time(data.end),days:Array.from(form.querySelectorAll<HTMLInputElement>('[name=weekday]:checked')).map(el=>Number(el.value))};if(settings.end<=settings.start)throw new Error('The end must be later than the start.');await api('/hydration','PUT',settings);await api('/profile','PUT',{...state!.profile,water_goal:Number(data.water_goal)});sheet.close();await load();toast('Hydration schedule saved.');}
- if(form.id==='profile-form'){fieldsNumeric(data,['height_cm','sleep_goal','steps_goal','calorie_goal','protein_goal','fiber_goal','carb_goal','fat_goal','water_goal']);data.birthdate=data.birthdate||null;data.offline_cache=checked('offline_cache');await api('/profile','PUT',{...state!.profile,...data});await load();toast('Profile and goals saved.');}
+ if(form.id==='profile-form'){fieldsNumeric(data,['height_cm','sleep_goal','steps_goal','calorie_goal','protein_goal','fiber_goal','carb_goal','fat_goal']);data.birthdate=data.birthdate||null;data.offline_cache=checked('offline_cache');await api('/profile','PUT',{...state!.profile,...data});await load();toast('Profile and goals saved.');}
  if(form.id==='google-form'){const values=Object.fromEntries(Object.entries(data).filter(([,v])=>String(v).trim()));if(!Object.keys(values).length)throw new Error('Fill in the OAuth details.');await api('/connections','PUT',values);await load();toast('Google OAuth details saved.');}
  if(form.id==='ai-form'){if(data.openrouter)await api('/connections','PUT',{openrouter:data.openrouter});await api('/profile','PUT',{...state!.profile,ai_model:data.ai_model.trim(),ai_consent:checked('ai_consent')});await load();toast('AI settings saved.');}
- if(form.id==='notify-form'){await api('/profile','PUT',{...state!.profile,morning_time:data.morning_time,evening_time:data.evening_time,notify_enabled:checked('notify_enabled'),water_reminders:checked('water_reminders'),workout_reminders:checked('workout_reminders')});await load();toast('Notifications saved.');}
  if(form.id==='password-form'){await api('/auth/password','POST',data);form.reset();toast('Password changed. Other sessions were logged out.');}
  if(form.id==='chat-form')await sendChat(String(data.message));
  if(form.id==='ask-form'){const message=String(data.message||'').trim();if(message){navigate('coach');await sendChat(message);}}
@@ -291,20 +266,11 @@ document.addEventListener('submit',async e=>{
 
 /* Follow the calendar: if today was selected and midnight passed while the PWA stayed in memory, move to the new day. */
 function rollDay(){const t=todayStr();if(t===lastToday)return false;const follow=selectedDay===lastToday;lastToday=t;if(follow)selectedDay=t;return follow;}
-async function addWater(ml:number,origin:HTMLElement|null|undefined){
- if(!(ml>0))throw new Error('Enter an amount of water.');
- const rolled=rollDay(),card=document.querySelector<HTMLElement>('.water-card'),from=card&&!rolled?Number(card.dataset.total||0):null;
- const flight=launch(ml,origin,card);
- if(demo){state!.today.water=(state!.today.water||0)+ml;if(state!.hydration)state!.hydration.total=(state!.hydration.total||0)+ml;await flight;pendingWater=from;render();return;}
- try{await api('/entries','POST',{kind:'water',day:selectedDay,data:{ml}});}catch(e){await flight;throw e;}
- pendingWater=from;await load(flight);
-}
 async function sendChat(message:string){if(busy||!message.trim())return;const previous=state!.chat.length;state!.chat.push({role:'user',content:message});busy=true;render();try{await api('/ai/chat','POST',{message});await load();const logged=chatMeta(state!.chat.at(-1)||{}).logged||[];if(logged.length)toast('Coach logged: '+logged.map((l:Obj)=>l.label).join(', '));}catch(error){state!.chat.splice(previous);throw error;}finally{busy=false;render();const field=document.querySelector<HTMLTextAreaElement>('#chat-message');if(field&&!state!.chat.some((m:Obj)=>m.role==='user'&&m.content===message))field.value=message;}}
-async function enablePush(){if(!('serviceWorker' in navigator)||!('PushManager' in window))throw new Error('On iPhone, open the app from your Home Screen. This environment does not support push notifications.');const permission=await Notification.requestPermission();if(permission!=='granted')throw new Error('Notifications are not allowed. Change the permission in your iPhone settings.');const registration=await navigator.serviceWorker.ready;const key=state!.connections.vapid_public;const raw=atob(key.replace(/-/g,'+').replace(/_/g,'/'));const bytes=Uint8Array.from(raw,c=>c.charCodeAt(0));const old=await registration.pushManager.getSubscription();if(old){await api('/push/unsubscribe','POST',{endpoint:old.endpoint}).catch(()=>{});await old.unsubscribe().catch(()=>{});}const subscription=await registration.pushManager.subscribe({userVisibleOnly:true,applicationServerKey:bytes});await api('/push/subscribe','POST',subscription.toJSON());await load();toast('This device will now receive notifications.');}
 
 function loginView(){document.body.dataset.route='login';document.documentElement.dataset.theme='dark';app.innerHTML=`<main class="login-layout"><section class="login-story"><a class="brand" href="#"><img class="brand-mark" src="/icon.svg?v=2" alt="" width="32" height="32">${wordmark}</a><div><span class="login-illustration"><img src="/icon.svg?v=2" alt=""></span><h1>Your health.<br>In your hands.</h1><p>Sleep, movement, nutrition and longevity.<br>In one private space.</p></div><span class="login-private">${icon('shield')} Stored on your own server</span></section><section class="login-panel"><div class="login-box"><span class="pill green">Your private space</span><h2>Welcome to Demel.</h2><p>Log in to your health overview.</p><form id="login-form">${input('password','Password','','type="password" autocomplete="current-password" required')}<button class="btn primary wide" type="submit">Open my overview ${icon('arrow')}</button><p class="form-error" role="alert"></p></form><div class="login-divider"><span>or look around first</span></div>${button('Explore the demo','demo','secondary wide','eye')}<p class="login-note">On iPhone, add the app to your Home Screen from the Share menu in Safari.</p></div></section></main>`;}
 
-async function boot(){localStorage.removeItem('vital-snapshot');if(new URLSearchParams(location.search).has('overlay')){await startSipPage(app);return;}app.innerHTML=`<div class="boot"><span class="brand"><img class="brand-mark" src="/icon.svg?v=2" alt="" width="32" height="32">${wordmark}</span><p>Loading your space…</p></div>`;try{await adoptDevice();const auth=await api('/auth/status');if(auth.authenticated)await load();else{localStorage.removeItem('demel-snapshot');loginView();}}catch{const saved=localStorage.getItem('demel-snapshot');if(saved){try{state=JSON.parse(saved);offline=true;render();}catch{loginView();}}else{loginView();toast('Server unreachable. Check your connection (e.g. Tailscale).',true);}}if('serviceWorker' in navigator)navigator.serviceWorker.register('/sw.js').catch(()=>{});const status=new URLSearchParams(location.search).get('google');if(status){toast(status==='connected'?'Google account connected. Run your first sync.':status==='denied'?'The Google connection was not confirmed.':'Google sign-in failed. Check your OAuth settings.',status!=='connected');history.replaceState(null,'',location.pathname+location.hash);}}
+async function boot(){localStorage.removeItem('vital-snapshot');app.innerHTML=`<div class="boot"><span class="brand"><img class="brand-mark" src="/icon.svg?v=2" alt="" width="32" height="32">${wordmark}</span><p>Loading your space…</p></div>`;try{const auth=await api('/auth/status');if(auth.authenticated)await load();else{localStorage.removeItem('demel-snapshot');loginView();}}catch{const saved=localStorage.getItem('demel-snapshot');if(saved){try{state=JSON.parse(saved);offline=true;render();}catch{loginView();}}else{loginView();toast('Server unreachable. Check your connection (e.g. Tailscale).',true);}}if('serviceWorker' in navigator)navigator.serviceWorker.register('/sw.js').catch(()=>{});const status=new URLSearchParams(location.search).get('google');if(status){toast(status==='connected'?'Google account connected. Run your first sync.':status==='denied'?'The Google connection was not confirmed.':'Google sign-in failed. Check your OAuth settings.',status!=='connected');history.replaceState(null,'',location.pathname+location.hash);}}
 window.addEventListener('online',()=>{if(!demo&&state)load().catch(()=>{});});
 window.addEventListener('offline',()=>{offline=true;render();});
 boot();

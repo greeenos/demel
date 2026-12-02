@@ -93,7 +93,6 @@ def test_daily_updates_do_not_duplicate_and_validation_at_boundary(logged):
     assert db.entries()[0]["data"]["rhr"] == 55
     assert logged.post("/api/entries", json={"kind": "sleep", "day": TODAY, "data": {"minutes": 500, "in_bed_minutes": 400}}).status_code == 422
     assert logged.post("/api/entries", json={"kind": "vitals", "day": TODAY, "id": "google-bad", "data": {"rhr": 60}}).status_code == 403
-    assert logged.post("/api/push/subscribe", json={"endpoint": "http://127.0.0.1/private"}).status_code == 422
 
 
 def test_phenoage_in_state_and_ai_needs_consent(logged):

@@ -126,18 +126,18 @@ def test_ai_coach_can_log_entries_and_reports_cost(logged,monkeypatch):
     future=(date.today()+timedelta(days=3)).isoformat()
     def handle(request):
         body=json.loads(request.content); calls.append(body)
-        assert body['usage']=={'include':True} and any(t['function']['name']=='log_water' for t in body['tools'])
+        assert body['usage']=={'include':True} and any(t['function']['name']=='log_meal' for t in body['tools'])
         if len(calls)==1:
             return httpx.Response(200,json={'model':'test/model','usage':{'cost':0.0011,'total_tokens':900},'choices':[{'message':{'content':'','tool_calls':[
-                {'id':'c1','type':'function','function':{'name':'log_water','arguments':'{"ml":500}'}},
-                {'id':'c2','type':'function','function':{'name':'log_water','arguments':json.dumps({'ml':300,'day':future})}}]}}]})
+                {'id':'c1','type':'function','function':{'name':'log_meal','arguments':'{"name":"Oats","meal":"breakfast","grams":80,"calories":300,"protein":10,"carbs":50,"fat":6}'}},
+                {'id':'c2','type':'function','function':{'name':'log_meal','arguments':json.dumps({**{'name':'Oats','meal':'breakfast','grams':80,'calories':300,'protein':10,'carbs':50,'fat':6},'day':future})}}]}}]})
         assert [m for m in body['messages'] if m['role']=='tool'][0]['content'].startswith('{"ok": true')
-        return httpx.Response(200,json={'model':'test/model','usage':{'cost':0.0004,'total_tokens':300},'choices':[{'message':{'content':'Zapsal jsem 500 ml vody.'}}]})
+        return httpx.Response(200,json={'model':'test/model','usage':{'cost':0.0004,'total_tokens':300},'choices':[{'message':{'content':'Zapsal jsem ovesnou kaši.'}}]})
     real_client=httpx.AsyncClient
     monkeypatch.setattr(main.httpx,'AsyncClient',lambda **kwargs:real_client(transport=httpx.MockTransport(handle),**kwargs))
-    r=logged.post('/api/ai/chat',json={'message':'I drank half a litre of water'})
+    r=logged.post('/api/ai/chat',json={'message':'I had oats for breakfast'})
     assert r.status_code==200 and len(r.json()['logged'])==1
-    water=[e for e in db.entries() if e['kind']=='water']
-    assert len(water)==1 and water[0]['data']['ml']==500
+    meals=[e for e in db.entries() if e['kind']=='meal']
+    assert len(meals)==1 and meals[0]['data']['calories']==300
     last=logged.get('/api/state').json()['chat'][-1]
-    assert abs(last['cost']-0.0015)<1e-9 and json.loads(last['meta'])['logged'][0]['label']=='Water 500 ml'
+    assert abs(last['cost']-0.0015)<1e-9 and json.loads(last['meta'])['logged'][0]['label']=='Oats · 300 kcal'
