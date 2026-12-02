@@ -42,8 +42,6 @@ with sync_playwright() as p:
     page.locator('dialog [name=fat]').fill('18')
     page.locator('dialog button[type=submit]').click()
     expect(page.locator('.entry-text').filter(has_text='Test lunch').first).to_be_visible()
-    page.locator('[data-action="water:250"]').click()
-    expect(page.locator('.water-visual strong')).to_contain_text('l')
     page.locator('.bottom-nav [data-action="nav:health"]').click()
     page.locator('[data-action="add:vitals"]').click()
     page.locator('dialog [name=hrv]').fill('55')
@@ -108,5 +106,5 @@ with sync_playwright() as p:
     expect(page.locator('#login-form')).to_be_visible()
     assert not page.evaluate("localStorage.getItem('demel-snapshot')")
     assert not errors,errors
-    print(json.dumps({"status":"passed","browser_errors":errors,"viewports":[320,390,430,1280],"flows":["login","profile","meal","water","vitals","sleep","phenoage","journal","plans","workout","AI without key","offline","logout"]}))
+    print(json.dumps({"status":"passed","browser_errors":errors,"viewports":[320,390,430,1280],"flows":["login","profile","meal","vitals","sleep","phenoage","journal","plans","workout","AI without key","offline","logout"]}))
     browser.close()

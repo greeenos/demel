@@ -15,12 +15,12 @@ from zoneinfo import ZoneInfo
 
 import httpx
 from fastapi import FastAPI, HTTPException, Request, Response, Query
-from fastapi.responses import JSONResponse, RedirectResponse, StreamingResponse
+from fastapi.responses import JSONResponse, RedirectResponse
 from fastapi.staticfiles import StaticFiles
 from fastapi.middleware.gzip import GZipMiddleware
 from pydantic import Field, ValidationError
 
-from . import db, google_health, notifications, google_data, hydration, coach_tools
+from . import db, google_health, scheduler, google_data, coach_tools
 from .analytics import analyze
 from .age import STUDIES, chronological_age, phenoage
 from .models import Entry, Meal, Model, Profile
@@ -51,12 +51,6 @@ def session_cookie(request):
     return request.cookies.get("demel_session") or request.cookies.get("vital_session", "")
 
 
-def request_token(request):
-    """Browsers send the session cookie; the desktop app sends its device token as a Bearer header."""
-    header = request.headers.get("authorization", "")
-    return header[7:].strip() if header[:7].lower() == "bearer " else session_cookie(request)
-
-
 def authenticated(token):
     if not token:
         return False
@@ -70,8 +64,7 @@ async def lifespan(app):
     if not os.environ.get("ENCRYPTION_KEY") or not os.environ.get("APP_PASSWORD_HASH"):
         raise RuntimeError("Missing configuration; run bootstrap.py")
     db.init()
-    notifications.init_keys()
-    worker = asyncio.create_task(notifications.scheduler())
+    worker = asyncio.create_task(scheduler.scheduler())
     yield
     worker.cancel()
     try:
@@ -100,8 +93,8 @@ async def protection(request: Request, call_next):
             if len(raw) > 9000000:
                 return JSONResponse({"detail": "Request is too large."}, 413)
         request._body = bytes(raw)
-    public = ("/api/health", "/api/auth/login", "/api/auth/device", "/api/auth/status", "/api/google/callback")
-    if path.startswith("/api/") and path not in public and not authenticated(request_token(request)):
+    public = ("/api/health", "/api/auth/login", "/api/auth/status", "/api/google/callback")
+    if path.startswith("/api/") and path not in public and not authenticated(session_cookie(request)):
         return JSONResponse({"detail": "Please log in again."}, 401)
     response = await call_next(request)
     response.headers["X-Content-Type-Options"] = "nosniff"
@@ -138,7 +131,7 @@ def health():
 
 @app.get("/api/auth/status")
 def auth_status(request: Request):
-    return {"authenticated": authenticated(request_token(request))}
+    return {"authenticated": authenticated(session_cookie(request))}
 
 
 async def check_password(password, request):
@@ -170,22 +163,6 @@ def set_session_cookie(response, token, days):
 async def login(body: Login, request: Request, response: Response):
     await check_password(body.password, request)
     set_session_cookie(response, new_session(30), 30)
-    return {"ok": True}
-
-
-@app.post("/api/auth/device")
-async def device_login(body: Login, request: Request):
-    """Long-lived token for the desktop app. Changing the password revokes it like any session."""
-    await check_password(body.password, request)
-    return {"token": new_session(365)}
-
-
-@app.post("/api/auth/adopt")
-def adopt_device(request: Request, response: Response):
-    """Desktop windows open pages with #device=<token>; the page swaps it for the usual cookie."""
-    if not request.headers.get("authorization"):
-        raise HTTPException(400, "Send the device token as a Bearer header.")
-    set_session_cookie(response, request_token(request), 365)
     return {"ok": True}
 
 
@@ -247,69 +224,14 @@ def state(day: date | None = None):
                 ages.append({**phenoage(e["data"], age), "day": e["day"], "id": e["id"]})
     with db.db() as c:
         chat = [dict(r) for r in c.execute("SELECT * FROM (SELECT * FROM chat ORDER BY id DESC LIMIT 80) ORDER BY id")]
-        push_count = c.execute("SELECT count(*) FROM push").fetchone()[0]
     return {**dashboard(all_entries, p, on, hr, steps, measurements), "rings": rings, "bioage": bio, "methods": physiology_engine.METHODS,
             "insights": ai_insights_cached(on), "profile": p.model_dump(mode="json"), "entries": all_entries,
             "ages": ages, "analytics": analyze(all_entries, measurements, p, on), "google_metrics": google_data.status(on),
-            "hydration": hydration.status(p), "studies": STUDIES, "chat": chat, "server_time": db.now(), "connections": {
+            "studies": STUDIES, "chat": chat, "server_time": db.now(), "connections": {
             "openrouter": bool(db.secret("openrouter")), "google_configured": bool(db.secret("google_client_id") and db.secret("google_client_secret")),
             "google_connected": bool(db.secret("google_tokens")), "google_last_sync": db.get("google_last_sync"),
-            "google_status": db.get("google_sync_status"), "push_devices": push_count, "vapid_public": db.get("vapid_public"),
+            "google_status": db.get("google_sync_status"),
             "redirect_uri": APP_URL + "/api/google/callback"}}
-
-
-@app.put("/api/hydration")
-def hydration_settings(body: hydration.Settings):
-    db.put("hydration_settings", body.model_dump())
-    db.put("hydration_schedule", {})
-    return hydration.status(profile())
-
-
-class Drink(Model):
-    ml: int | None = Field(default=None, ge=1, le=3000)
-
-
-@app.post("/api/hydration/{action}")
-def hydration_action(action: str, body: Drink | None = None):
-    if action == "presence":
-        hydration.presence()
-        return {"ok": True}
-    p = profile()
-    if action == "remind":
-        return hydration.remind(p)
-    if action == "drink":
-        # The desktop tray and the overlay log here, so they need not know the user's day or sip size.
-        ml = (body.ml if body else None) or hydration.Settings.model_validate(db.get("hydration_settings", {})).sip_ml
-        create_entry(Entry(kind="water", day=datetime.now(ZoneInfo(p.timezone)).date(), data={"ml": ml}))
-        return hydration.status(p)
-    if action not in ("snooze", "skip"):
-        raise HTTPException(400, "Unknown reminder action")
-    return hydration.postpone(p, action)
-
-
-@app.get("/api/hydration/events")
-async def hydration_events(request: Request):
-    """SSE: the live sip state, sent on every change. Desktop apps show or hide their overlay from it."""
-    token = request_token(request)
-
-    async def stream():
-        last, quiet = None, 0
-        yield "retry: 5000\n\n"
-        while not await request.is_disconnected():
-            state = await asyncio.to_thread(lambda: hydration.live(hydration.status(profile())))
-            payload = json.dumps(state)
-            if payload != last:
-                last, quiet = payload, 0
-                yield f"data: {payload}\n\n"
-            else:
-                quiet += 1
-                if quiet % 10 == 0:  # ~20 s: keeps proxies and the desktop read timeout happy
-                    if not await asyncio.to_thread(authenticated, token):
-                        return  # password changed or logged out: the client reconnects and gets 401
-                    yield ": ping\n\n"
-            await asyncio.sleep(2)
-
-    return StreamingResponse(stream(), media_type="text/event-stream", headers={"X-Accel-Buffering": "no"})
 
 
 @app.get("/api/training/history")
@@ -339,8 +261,6 @@ def create_entry(body: Entry):
     if body.kind in ("vitals", "journal", "sleep", "nutrition_day") and not body.id:
         body.id = f"manual-{body.kind}-{body.day}"
     entry_id = db.save(body)
-    if body.kind == "water":
-        hydration.postpone(profile(), "skip")
     return {"id": entry_id}
 
 
@@ -521,8 +441,8 @@ async def ai_chat(body: Chat):
             context["latest_phenoage"] = {**phenoage(lab["data"], age), "day": lab["day"]}
     with db.db() as c:
         history = [dict(r) for r in c.execute("SELECT role,content FROM (SELECT * FROM chat ORDER BY id DESC LIMIT 12) ORDER BY id")]
-    system = (f"Today is {today.isoformat()}. You have tools that write to the journal (water, food, workouts, check-in, measurements). "
-              "Use them only when the user explicitly says what they ate, drank, trained or measured, or asks you to log something; "
+    system = (f"Today is {today.isoformat()}. You have tools that write to the journal (food, workouts, check-in, measurements). "
+              "Use them only when the user explicitly says what they ate, trained or measured, or asks you to log something; "
               "never log anything hypothetical or planned, and ask when the amount is unclear. Estimate meal nutrition sensibly for the whole portion. "
               "After logging, briefly confirm what you logged and with which values. "
               "You are Demel, a personal wellness coach. Reply in the language the user writes in. Be brief and specific. "
@@ -670,34 +590,6 @@ async def estimate_food(body: FoodEstimate):
         raise HTTPException(502, "AI did not return valid values. Try a more detailed description.")
 
 
-@app.post("/api/push/subscribe")
-def subscribe(body: dict):
-    if len(json.dumps(body)) > 5000:
-        raise HTTPException(422, "Invalid subscription.")
-    try:
-        notifications.valid_subscription(body)
-    except ValueError as exc:
-        raise HTTPException(422, str(exc))
-    with db.db() as c:
-        c.execute("INSERT INTO push VALUES(?,?) ON CONFLICT(endpoint) DO UPDATE SET subscription=excluded.subscription", (body["endpoint"], json.dumps(body)))
-    return {"ok": True}
-
-
-@app.post("/api/push/unsubscribe")
-def unsubscribe(body: dict):
-    with db.db() as c:
-        c.execute("DELETE FROM push WHERE endpoint=?", (str(body.get("endpoint", ""))[:2000],))
-    return {"ok": True}
-
-
-@app.post("/api/push/test")
-async def test_push():
-    count = await asyncio.to_thread(notifications.send, "Demel is connected", "Notifications work. Set up your morning and evening summary.", "test")
-    if not count:
-        raise HTTPException(409, "The notification could not be sent. Enable it on this device.")
-    return {"sent": count}
-
-
 @app.get("/api/export")
 def export_data():
     with db.db() as c:
@@ -717,6 +609,8 @@ def import_data(body: ImportData):
         raise HTTPException(422, "Unsupported export format.")
     validated = []
     for row in body.entries:
+        if row.get("kind") == "water":  # water tracking was removed; old exports still contain it
+            continue
         e = Entry.model_validate({k: v for k, v in row.items() if k in ("id", "kind", "day", "data", "source")})
         if e.id and e.id.startswith("google-") and e.source != "google":
             raise HTTPException(422, "Invalid entry source.")

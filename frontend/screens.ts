@@ -2,7 +2,7 @@
 // Numbers come from backend/engine.py and backend/bioage.py; this file only draws them.
 import { orbView } from './orb';
 import { type Obj, esc, fmt, icon, button, empty } from './ui';
-import { hydrationView, workoutsView, ageView } from './views';
+import { workoutsView, ageView } from './views';
 
 export type Ring = 'strain' | 'recovery' | 'sleep';
 const RING: Record<Ring, { label: string; word: string; icon: string; c1: string; c2: string }> = {
@@ -122,8 +122,7 @@ export function homeView(s: Obj, day: string): string {
  ${sectionHead('Nutrition')}${nutritionCard(s)}
  ${sectionHead('Health Monitor')}<div class="monitor-grid">${(r.monitor || []).map(monitorTile).join('')}</div>
  ${stepsCard(s)}
- ${sectionHead('Timeline', `${(r.sessions || []).length + (r.sleep ? 1 : 0)} events`)}${timeline(s)}
- ${hydrationView(s, day)}`;
+ ${sectionHead('Timeline', `${(r.sessions || []).length + (r.sleep ? 1 : 0)} events`)}${timeline(s)}`;
 }
 
 /* ---------- Ring detail pages ---------- */
@@ -197,7 +196,6 @@ export function journalView(s: Obj, day: string): string {
  ${numRow('journal-num:alcohol_drinks', 'Alcohol', '🍷', j.alcohol_drinks != null ? `${j.alcohol_drinks} drinks` : '– drinks')}
  ${numRow('journal-num:caffeine', 'Caffeine', '☕', j.caffeine ? `${j.caffeine} mg` : '– mg')}
  ${numRow('journal-mood', 'Daily mood', moods[(j.mood || 3) - 1], j.mood ? `${j.mood}/5` : '–')}
- ${numRow('nav:today', 'Hydration', '💧', `${fmt(s.today.water || 0)} ml`)}
  ${JOURNAL_DAY.slice(1).map(([k, l, e]) => row(k, l, e)).join('')}
  <h3 class="j-group">Nighttime</h3>
  ${JOURNAL_NIGHT.map(([k, l, e]) => row(k, l, e)).join('')}
@@ -292,7 +290,7 @@ export function sessionModal(s: Obj, id: string): string {
  return `<div class="tile-row">${tile('Duration', 'clock', hm(x.minutes))}${tile('Strain', 'gauge', x.strain != null ? String(x.strain) : '—', '%')}${tile('Avg HR', 'heart', fmt(x.avg_hr), 'bpm')}${tile('Energy', 'flash', fmt(x.kcal), 'kcal')}</div>${x.hrr != null ? `<p>Heart-rate recovery: <b>${x.hrr} bpm</b> in 2 minutes${x.detected ? ' (estimated from minute data)' : ''}.</p>` : ''}${zones}${x.detected ? `<p class="card-note">Detected from heart rate (≥60 % HRmax for 10+ minutes). Energy via the Keytel equation.</p>${button('Log as workout', 'add:workout', 'secondary', 'plus')}` : ''}`;
 }
 export function addMenu(): string {
- const items: [string, string, string][] = [['water:250', 'drop', 'Glass of water'], ['add:meal', 'food', 'Meal'], ['food-ai', 'camera', 'Meal with AI'], ['add:workout', 'workout', 'Workout'], ['add:sleep', 'moon', 'Sleep'], ['add:vitals', 'pulse', 'Measurements'], ['add:lab', 'flask', 'Blood test'], ['add:journal', 'book', 'Journal note']];
+ const items: [string, string, string][] = [['add:meal', 'food', 'Meal'], ['food-ai', 'camera', 'Meal with AI'], ['add:workout', 'workout', 'Workout'], ['add:sleep', 'moon', 'Sleep'], ['add:vitals', 'pulse', 'Measurements'], ['add:lab', 'flask', 'Blood test'], ['add:journal', 'book', 'Journal note']];
  return `<div class="add-grid">${items.map(([a, ic, l]) => `<button class="b-card add-item" data-action="${a}">${icon(ic)}<span>${esc(l)}</span></button>`).join('')}</div>`;
 }
 export function askBar(): string {

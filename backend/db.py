@@ -39,8 +39,6 @@ def init():
         CREATE INDEX IF NOT EXISTS entries_day ON entries(day,kind);
         CREATE TABLE IF NOT EXISTS sessions(token TEXT PRIMARY KEY, expires REAL NOT NULL);
         CREATE TABLE IF NOT EXISTS chat(id INTEGER PRIMARY KEY, role TEXT NOT NULL, content TEXT NOT NULL, created TEXT NOT NULL);
-        CREATE TABLE IF NOT EXISTS push(endpoint TEXT PRIMARY KEY, subscription TEXT NOT NULL);
-        CREATE TABLE IF NOT EXISTS sent(key TEXT PRIMARY KEY, created TEXT NOT NULL);
         CREATE TABLE IF NOT EXISTS google_days(type TEXT NOT NULL, day TEXT NOT NULL, summary TEXT NOT NULL,
             raw BLOB NOT NULL, updated TEXT NOT NULL, PRIMARY KEY(type,day));
         PRAGMA user_version=2;
@@ -90,13 +88,13 @@ def save(entry, c=None):
 
 def entries(start="1900-01-01", end="9999-12-31"):
     with db() as c:
-        rows = c.execute("SELECT * FROM entries WHERE day BETWEEN ? AND ? ORDER BY day,id", (start, end)).fetchall()
+        rows = c.execute("SELECT * FROM entries WHERE kind<>'water' AND day BETWEEN ? AND ? ORDER BY day,id", (start, end)).fetchall()
     return [{**dict(r), "data": json.loads(r["data"])} for r in rows]
 
 
 def state_entries(start, end):
     with db() as c:
-        rows = c.execute("SELECT * FROM entries WHERE day<=? AND (day>=? OR kind IN ('food','plan','lab','clock','exercise')) ORDER BY day,id",
+        rows = c.execute("SELECT * FROM entries WHERE kind<>'water' AND day<=? AND (day>=? OR kind IN ('food','plan','lab','clock','exercise')) ORDER BY day,id",
                          (end, start)).fetchall()
     return [{**dict(r), "data": json.loads(r["data"])} for r in rows]
 

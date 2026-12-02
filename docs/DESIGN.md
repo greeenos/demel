@@ -13,7 +13,7 @@ Accents are sampled from the logo gradient:
 | `--pink` | Training |
 | `--purple` | Sleep, coach |
 | `--green` (mint) | Recovery, nutrition |
-| `--blue` | Hydration, charts |
+| `--blue` | Charts |
 
 Surfaces are near-black graphite (`#121214` theme colour) with `--raised` and `--well` materials for buttons, pills and inputs. Status chips are tinted versions of the accent, never solid fills.
 
@@ -38,6 +38,5 @@ Motion is meant to feel calm and habit-forming, never busy:
 - Views rise in with a short stagger and numbers count up, but **only** on navigation, tab or day changes, never on the 60-second background refresh.
 - The navigation indicator slides between items (FLIP), with a small icon bounce.
 - Rings fill, bars grow and chart lines draw on entry.
-- Adding water launches drops from the button into a human-figure vessel, with a splash, ripple and rising water level (`frontend/water.ts`, Web Animations API).
 - Sheets slide up and fade out on close.
 - Everything respects `prefers-reduced-motion`.
