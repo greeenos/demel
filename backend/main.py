@@ -20,7 +20,7 @@ from fastapi.staticfiles import StaticFiles
 from fastapi.middleware.gzip import GZipMiddleware
 from pydantic import Field, ValidationError
 
-from . import db, google_health, scheduler, google_data, coach_tools
+from . import db, google_health, scheduler, google_data, coach_tools, protocols
 from .analytics import analyze
 from .age import STUDIES, chronological_age, phenoage
 from .models import Entry, Meal, Model, Profile
@@ -225,7 +225,7 @@ def state(day: date | None = None):
     with db.db() as c:
         chat = [dict(r) for r in c.execute("SELECT * FROM (SELECT * FROM chat ORDER BY id DESC LIMIT 80) ORDER BY id")]
     return {**dashboard(all_entries, p, on, hr, steps, measurements), "rings": rings, "bioage": bio, "methods": physiology_engine.METHODS,
-            "insights": ai_insights_cached(on), "profile": p.model_dump(mode="json"), "entries": all_entries,
+            "insights": ai_insights_cached(on), "protocols": protocols.weekly(daily(all_entries), all_entries, p, on), "profile": p.model_dump(mode="json"), "entries": all_entries,
             "ages": ages, "analytics": analyze(all_entries, measurements, p, on), "google_metrics": google_data.status(on),
             "studies": STUDIES, "chat": chat, "server_time": db.now(), "connections": {
             "openrouter": bool(db.secret("openrouter")), "google_configured": bool(db.secret("google_client_id") and db.secret("google_client_secret")),

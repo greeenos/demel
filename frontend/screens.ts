@@ -289,6 +289,15 @@ export function sessionModal(s: Obj, id: string): string {
  const zones = x.zones ? `<div class="b-card list">${x.zones.map((m: number, i: number) => `<div class="driver"><span>Zone ${i}</span><div class="mini-bar"><i style="width:${Math.min(100, 100 * m / Math.max(1, x.minutes))}%"></i></div><strong>${m}<small>min</small></strong></div>`).reverse().join('')}</div>` : '';
  return `<div class="tile-row">${tile('Duration', 'clock', hm(x.minutes))}${tile('Strain', 'gauge', x.strain != null ? String(x.strain) : '—', '%')}${tile('Avg HR', 'heart', fmt(x.avg_hr), 'bpm')}${tile('Energy', 'flash', fmt(x.kcal), 'kcal')}</div>${x.hrr != null ? `<p>Heart-rate recovery: <b>${x.hrr} bpm</b> in 2 minutes${x.detected ? ' (estimated from minute data)' : ''}.</p>` : ''}${zones}${x.detected ? `<p class="card-note">Detected from heart rate (≥60 % HRmax for 10+ minutes). Energy via the Keytel equation.</p>${button('Log as workout', 'add:workout', 'secondary', 'plus')}` : ''}`;
 }
+const PROTO_DAY = (d: string) => new Date(d + 'T12:00:00').toLocaleDateString('en-GB', { day: 'numeric', month: 'short' });
+/** Weekly scorecard against the targets of Huberman's Protocols (computed on the server from what is logged). */
+export function protocolsView(s: Obj): string {
+ const p = s.protocols; if (!p) return '';
+ const row = (i: Obj) => `<div class="proto-row" data-status="${esc(i.status)}"><span class="proto-dot" aria-hidden="true"></span><div class="proto-main"><b>${esc(i.title)}</b><small>${esc(i.ref)}</small></div><div class="proto-val">${i.status === 'none' ? '<span class="muted">No data yet</span>' : `<strong>${esc(i.value)}</strong>`}<small>${esc(i.target)}</small></div>${i.progress == null ? '' : `<div class="mini-bar" role="progressbar" aria-label="${esc(i.title)}" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${Math.round(i.progress * 100)}"><i style="width:${Math.round(i.progress * 100)}%"></i></div>`}${i.note ? `<p class="proto-note">${esc(i.note)}</p>` : ''}</div>`;
+ const groups = p.groups.map((g: Obj) => `${sectionHead(g.title)}<div class="b-card list proto-card">${g.items.map(row).join('')}</div>`).join('');
+ return `<div class="b-card proto-summary"><span class="b-label">${icon('flask')}${PROTO_DAY(p.from)} – ${PROTO_DAY(p.to)}</span><strong class="b-value">${p.met}<small> of ${p.judged} on target</small></strong><p class="muted">Targets from Andrew Huberman’s <i>Protocols</i> (2026), judged from what you have logged. Nothing here is sent to you; it only shows when you open it. Guidance, not medical advice.</p></div>${groups}`;
+}
+
 export function addMenu(): string {
  const items: [string, string, string][] = [['add:meal', 'food', 'Meal'], ['food-ai', 'camera', 'Meal with AI'], ['add:workout', 'workout', 'Workout'], ['add:sleep', 'moon', 'Sleep'], ['add:vitals', 'pulse', 'Measurements'], ['add:lab', 'flask', 'Blood test'], ['add:journal', 'book', 'Journal note']];
  return `<div class="add-grid">${items.map(([a, ic, l]) => `<button class="b-card add-item" data-action="${a}">${icon(ic)}<span>${esc(l)}</span></button>`).join('')}</div>`;
