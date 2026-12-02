@@ -22,3 +22,8 @@ jobs:
           cache: npm
       - run: npm ci
       - run: npm run build
+      - name: UI smoke test (login, Protocols, profile autosave, service worker)
+        run: |
+          pip install playwright
+          playwright install --with-deps chromium
+          sh scripts/ui_smoke.sh

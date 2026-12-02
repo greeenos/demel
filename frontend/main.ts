@@ -1,41 +1,26 @@
 import './style.css';
 import { metricDetail } from './insights';
-import { type Obj, esc, fmt, icon, button, input, number, select, toggle, wordmark } from './ui';
-import { nav, meals, activities, todayView, healthView, nutritionView, workoutsView, coachView, settingsView, chatMeta } from './views';
+import { type Obj, esc, fmt, icon, button, input, number, select, toggle, wordmark, textArea, fieldsNumeric } from './ui';
+import { nav, meals, activities, todayView, healthView, nutritionView, workoutsView, coachView, settingsView, chatMeta, profileSummary } from './views';
 import { demoState } from './demo';
+import { metricLabels, labLabels, navColor, BEVEL, titleMap, foodBasics } from './constants';
+import { createProfileSaver } from './profile';
 import { mountOrb } from './orb';
 import { startEyes } from './eyes';
-import { homeView, ringDetail, journalView, fitnessView, biologyView, bioCategoryModal, bioConfidenceModal, methodModal, sessionModal, addMenu, askBar, type Ring } from './screens';
+import { homeView, ringDetail, journalView, fitnessView, biologyView, protocolsView, bioCategoryModal, bioConfidenceModal, methodModal, sessionModal, addMenu, askBar, type Ring } from './screens';
 
 const app=document.querySelector<HTMLDivElement>('#app')!;
 let state:Obj|null=null, demo=false, offline=false, busy=false, healthTab='vitals';
 const todayStr=()=>new Intl.DateTimeFormat('en-CA').format(new Date());
 let selectedDay=todayStr(),lastToday=selectedDay;
-let route=location.hash.startsWith('#device=')?'today':location.hash.slice(1)||'today';
+let route=location.hash.slice(1)||'today';
 let activeImage:string|null=null;
 let historyEntries:Obj[]=[];
 let enter:''|'up'|'next'|'prev'='up';
 const pillPrev:Record<string,{x:number,y:number,w:number,h:number}>={};
 const reducedMotion=()=>matchMedia('(prefers-reduced-motion: reduce)').matches;
 const sheet=document.createElement('dialog');sheet.className='sheet';document.body.append(sheet);
-const metricLabels:Obj={rhr:['Resting heart rate','bpm',20,200],hrv:['HRV (RMSSD)','ms',1,500],steps:['Steps','',0,200000],active_kcal:['Active energy','kcal',0,20000],weight:['Weight','kg',20,400],spo2:['SpO₂','%',50,100],respiratory_rate:['Breathing rate','/min',3,60],temperature:['Skin temperature','°C',20,45],vo2max:['VO₂ max','ml/kg/min',5,100],systolic:['Systolic pressure','mmHg',60,260],diastolic:['Diastolic pressure','mmHg',30,160]};
-const labLabels:Obj={albumin:['Albumin','g/L',100],creatinine:['Creatinine','µmol/L',3000],glucose:['Glucose','mmol/L',60],crp:['CRP','mg/L',1000],lymphocytes:['Lymphocytes','%',100],mcv:['MCV','fL',200],rdw:['RDW','%',60],alp:['ALP','U/L',3000],wbc:['White blood cells','10⁹/L',300]};
-const navColor:Obj={today:'var(--orange)',journal:'#c8a64b',fitness:'var(--coral)',biology:'var(--pink)',health:'var(--coral)',nutrition:'var(--green)',workouts:'var(--pink)',coach:'var(--purple)'};
-const BEVEL=['today','journal','fitness','biology','strain','recovery','sleep'];
 const requestedInsights=new Set<string>();
-const titleMap:Obj={journal:['Habits in context.','Journal'],fitness:['Training load and cardio.','Fitness'],biology:['Biological age.','Biology'],strain:['Strain','Strain'],recovery:['Recovery','Recovery'],sleep:['Sleep','Sleep'],today:['Your health, in context.','Today'],health:['Every measurement has its context.','Health'],nutrition:['Good food. Good feeling.','Nutrition'],workouts:['Movement that suits you.','Training'],coach:['Ask. Get to know yourself.','Demel AI'],settings:['Everything your way.','Settings']};
-const foodBasics:Obj[]=[
- {name:'Rolled oats',calories:370,protein:13,carbs:60,fat:7,fiber:10,grams:100},
- {name:'Greek yogurt 0%',calories:59,protein:10,carbs:3.6,fat:.4,fiber:0,grams:100},
- {name:'Banana',calories:89,protein:1.1,carbs:23,fat:.3,fiber:2.6,grams:100},
- {name:'Eggs',calories:143,protein:12.6,carbs:.7,fat:9.5,fiber:0,grams:100},
- {name:'Chicken breast, cooked',calories:165,protein:31,carbs:0,fat:3.6,fiber:0,grams:100},
- {name:'Rice, cooked',calories:130,protein:2.7,carbs:28,fat:.3,fiber:.4,grams:100},
- {name:'Salmon, cooked',calories:206,protein:22,carbs:0,fat:12,fiber:0,grams:100},
- {name:'Apple',calories:52,protein:.3,carbs:14,fat:.2,fiber:2.4,grams:100},
- {name:'Olive oil',calories:884,protein:0,carbs:0,fat:100,fiber:0,grams:100},
- {name:'Broccoli',calories:34,protein:2.8,carbs:6.6,fat:.4,fiber:2.6,grams:100}
-];
 
 function toast(message:string,error=false){const el=document.querySelector<HTMLElement>('#toast')!;el.textContent=message;el.className='visible'+(error?' error':'');setTimeout(()=>el.className='',5000);}
 async function api(path:string,method='GET',body?:unknown):Promise<any>{
@@ -57,7 +42,7 @@ function render(){
  document.body.dataset.route=current;
  const activeNav=current==='settings'?'':current;
  document.body.toggleAttribute('data-bevel',BEVEL.includes(current));
- const content=current==='today'?homeView(state,selectedDay):current==='journal'?journalView(state,selectedDay):current==='fitness'?fitnessView(state,selectedDay):current==='biology'?biologyView(state):['strain','recovery','sleep'].includes(current)?ringDetail(state,current as Ring,selectedDay):current==='health'?healthView(state,selectedDay,healthTab):current==='nutrition'?nutritionView(state,selectedDay):current==='workouts'?workoutsView(state,selectedDay):current==='coach'?coachView(state,busy):settingsView(state);
+ const content=current==='today'?homeView(state,selectedDay):current==='journal'?journalView(state,selectedDay):current==='fitness'?fitnessView(state,selectedDay):current==='biology'?biologyView(state):current==='protocols'?protocolsView(state):['strain','recovery','sleep'].includes(current)?ringDetail(state,current as Ring,selectedDay):current==='health'?healthView(state,selectedDay,healthTab):current==='nutrition'?nutritionView(state,selectedDay):current==='workouts'?workoutsView(state,selectedDay):current==='coach'?coachView(state,busy):settingsView(state);
  app.innerHTML=`<aside class="sidebar"><a class="brand" href="#today"><img class="brand-mark" src="/icon.svg?v=2" alt="" width="32" height="32">${wordmark}</a><nav aria-label="Main navigation">${nav.map(([k,l,i])=>`<button class="nav-item ${activeNav===k?'active':''}" style="--c:${navColor[k]}" data-action="nav:${k}">${icon(i)}<span>${l}</span></button>`).join('')}</nav><div class="sidebar-extra">${[['nutrition','Food','food'],['coach','Coach','spark']].map(([k,l,i])=>`<button class="nav-item ${activeNav===k?'active':''}" style="--c:${navColor[k]}" data-action="nav:${k}">${icon(i)}<span>${l}</span></button>`).join('')}</div><div class="sidebar-bottom">${syncStatus(state)}<button class="nav-item ${current==='settings'?'active':''}" data-action="nav:settings">${icon('settings')} Settings</button></div></aside>
  <div class="app-body">${demo?'<div class="demo-banner">Demo data · nothing is saved <button data-action="exit-demo">Leave demo</button></div>':''}${offline?'<div class="offline-banner">Offline copy · last loaded '+esc(new Date(state.server_time).toLocaleString('en-GB'))+'. Logging needs a connection.</div>':''}<header class="topbar"><a class="mobile-brand" href="#today"><img class="brand-mark" src="/icon.svg?v=2" alt="" width="32" height="32">${wordmark}</a><div class="welcome">${state.profile.name?'Hi, '+esc(state.profile.name):'Welcome to your space'} <span>${icon('sun')}</span></div><div class="top-actions">${syncStatus(state,true)}<button class="avatar" data-action="nav:settings" aria-label="Open settings">${esc((state.profile.name||'V').charAt(0).toUpperCase())}</button></div></header>
  <main><div class="page-heading"><div><h1>${title[1]}</h1><p>${title[0]}</p></div>${current!=='settings'&&current!=='coach'?`<div class="day-control"><button class="icon-btn" data-action="day:-1" aria-label="Previous day">${icon('back')}</button><label><span class="sr-only">Selected day</span><input type="date" id="day-picker" value="${selectedDay}" max="${todayStr()}"></label><button class="icon-btn" data-action="day:1" aria-label="Next day">${icon('chevron')}</button></div>`:''}</div><div class="view-content">${content}</div><footer class="page-footer"><span>${icon('shield')} Your data stays on your server. AI is only used when you ask.</span><a href="https://www.streamlinehq.com" target="_blank" rel="noopener noreferrer">Icons by Streamline · CC BY 4.0</a></footer></main></div>
@@ -135,8 +120,6 @@ const closeNow=sheet.close.bind(sheet);
 sheet.close=()=>{if(!sheet.open||closeTimer)return;if(reducedMotion()){closeNow();return;}sheet.classList.add('closing');closeTimer=window.setTimeout(()=>{closeTimer=0;sheet.classList.remove('closing');closeNow();},190);};
 function modal(title:string,html:string){if(closeTimer){clearTimeout(closeTimer);closeTimer=0;sheet.classList.remove('closing');}sheet.innerHTML=`<div class="sheet-head"><h2>${esc(title)}</h2><button class="icon-btn" data-action="close" aria-label="Close">${icon('close')}</button></div><div class="sheet-body">${html}</div>`;if(!sheet.open)sheet.showModal();}
 sheet.addEventListener('click',e=>{if(e.target===sheet)sheet.close();});
-const textArea=(name:string,label:string,value='')=>`<label class="field"><span>${label}</span><textarea name="${name}" rows="3" maxlength="5000">${esc(value)}</textarea></label>`;
-const fieldsNumeric=(data:Obj,names:string[])=>{for(const k of names)data[k]=data[k]===''?null:Number(data[k]);return data;};
 
 function entryForm(kind:string,entry?:Obj,preset?:Obj){
  if(!state)return;
@@ -221,12 +204,15 @@ document.addEventListener('keydown',e=>{if(e.key==='Enter'&&!e.shiftKey&&(e.targ
 document.addEventListener('click',e=>{const target=(e.target as HTMLElement).closest<HTMLElement>('[data-action]');if(!target)return;e.preventDefault();if(target instanceof HTMLButtonElement&&target.disabled)return;const value=target.dataset.action!;action(value,target).catch(e=>toast(e.message,true));});
 document.addEventListener('input',e=>{const el=e.target as HTMLInputElement;if(el.id==='exercise-search'){const q=el.value.toLocaleLowerCase();sheet.querySelectorAll<HTMLElement>('.exercise-item').forEach(item=>item.hidden=!item.textContent!.toLocaleLowerCase().includes(q));}if(el.id==='metric-search'){const query=el.value.toLocaleLowerCase();document.querySelectorAll<HTMLElement>('.metric-tile').forEach(tile=>tile.hidden=!tile.textContent!.toLocaleLowerCase().includes(query));const extra=document.querySelector<HTMLDetailsElement>('.other-metrics');if(extra)extra.open=!!query;}});
 document.addEventListener('change',async e=>{const target=e.target as HTMLInputElement;try{
+ if(target.form?.id==='profile-form'){profileSaver.queue(target.form,target.name,err=>toast(err.message,true));return;}
  if(target.id==='metric-field'){const typ=target.dataset.type!,day=target.dataset.day!;const result=await api('/google/data?typ='+encodeURIComponent(typ)+'&day='+day);const spec=state!.google_metrics.find((m:Obj)=>m.type===typ);modal(spec.label,metricDetail(result,spec,target.value));}
  if(target.id==='day-picker'){selectedDay=target.value;if(demo){state=demoState(selectedDay);render();}else await load();}
  if(target.id==='import-file'&&target.files?.[0]){const f=target.files[0];if(f.size>8000000)throw new Error('The file is too large.');const data=JSON.parse(await f.text());if(!confirm(`Restore ${data.entries?.length||0} entries? Matching IDs will be overwritten.`))return;const r=await api('/import','POST',{format:data.format,entries:data.entries});await load();toast(`Imported ${r.saved} entries.`);}
  if(target.id==='food-image'&&target.files?.[0]){const f=target.files[0];if(f.size>20000000)throw new Error('Choose a photo smaller than 20 MB.');const bitmap=await createImageBitmap(f);const canvas=document.createElement('canvas'),scale=Math.min(1,1200/Math.max(bitmap.width,bitmap.height));canvas.width=Math.round(bitmap.width*scale);canvas.height=Math.round(bitmap.height*scale);canvas.getContext('2d')!.drawImage(bitmap,0,0,canvas.width,canvas.height);bitmap.close();activeImage=canvas.toDataURL('image/jpeg',.82);document.querySelector('#photo-preview')!.innerHTML=`<img src="${activeImage}" alt="Selected meal photo"><small>The photo is ready. It is sent when you tap Estimate values.</small>`;}
  }catch(err){toast((err as Error).message,true);}});
 
+/* Profile & goals autosave lives in profile.ts; it gets the app state through this small window. */
+const profileSaver=createProfileSaver({state:()=>state,setState:s=>{state=s;},demo:()=>demo,api,day:()=>selectedDay});
 document.addEventListener('submit',async e=>{
  const form=e.target as HTMLFormElement;if(!form.id)return;e.preventDefault();
  const submit=form.querySelector<HTMLButtonElement>('button[type="submit"]');if(submit?.disabled)return;if(submit)submit.disabled=true;
@@ -253,9 +239,9 @@ document.addEventListener('submit',async e=>{
   if(saveFood)await api('/entries','POST',{kind:'food',day,data});
   sheet.close();await load();if(kind==='lab'||kind==='clock')document.querySelector('.optional-labs')?.setAttribute('open','');toast('Entry saved.');
  }
- if(form.id==='profile-form'){fieldsNumeric(data,['height_cm','sleep_goal','steps_goal','calorie_goal','protein_goal','fiber_goal','carb_goal','fat_goal']);data.birthdate=data.birthdate||null;data.offline_cache=checked('offline_cache');await api('/profile','PUT',{...state!.profile,...data});await load();toast('Profile and goals saved.');}
+ if(form.id==='profile-form'){await profileSaver.save(form);}
  if(form.id==='google-form'){const values=Object.fromEntries(Object.entries(data).filter(([,v])=>String(v).trim()));if(!Object.keys(values).length)throw new Error('Fill in the OAuth details.');await api('/connections','PUT',values);await load();toast('Google OAuth details saved.');}
- if(form.id==='ai-form'){if(data.openrouter)await api('/connections','PUT',{openrouter:data.openrouter});await api('/profile','PUT',{...state!.profile,ai_model:data.ai_model.trim(),ai_consent:checked('ai_consent')});await load();toast('AI settings saved.');}
+ if(form.id==='ai-form'){if(data.openrouter)await api('/connections','PUT',{openrouter:data.openrouter});await api('/profile','PUT',{ai_model:data.ai_model.trim(),ai_consent:checked('ai_consent')});await load();toast('AI settings saved.');}
  if(form.id==='password-form'){await api('/auth/password','POST',data);form.reset();toast('Password changed. Other sessions were logged out.');}
  if(form.id==='chat-form')await sendChat(String(data.message));
  if(form.id==='ask-form'){const message=String(data.message||'').trim();if(message){navigate('coach');await sendChat(message);}}

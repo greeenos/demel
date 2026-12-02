@@ -25,11 +25,6 @@ def db():
 
 def init():
     DATA_DIR.mkdir(parents=True, exist_ok=True, mode=0o700)
-    old, new = DATA_DIR / "vital.sqlite", DATA_DIR / "demel.sqlite"
-    if old.exists() and not new.exists():  # app renamed vital → demel (2026-11-30); main file last so a crash mid-way re-runs
-        for suffix in ("-wal", "-shm", ""):
-            if Path(f"{old}{suffix}").exists():
-                Path(f"{old}{suffix}").rename(f"{new}{suffix}")
     with db() as c:
         c.execute("PRAGMA journal_mode=WAL")
         c.executescript("""

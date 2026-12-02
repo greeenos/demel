@@ -68,6 +68,9 @@ Commercial health apps keep your data on their servers and hide how their scores
 - Every reply shows its **cost in USD** in the corner of the bubble, plus the total for the conversation.
 - Works with any OpenRouter model. The recommended default is `anthropic/claude-haiku-5.5`: cheap, fast, reliable at tool calls and able to read food photos.
 
+**Protocols**
+- A weekly scorecard against the targets of Andrew Huberman's *Protocols* (2026): sleep, light, exercise, stress and nutrition. It is computed from what you already log (journal habits, workouts, meals, sleep, steps) and only shows when you open it; it never notifies you.
+
 **Everything else**
 - Google Health OAuth with token refresh, pagination, manual sync of up to 90 days and an automatic hourly sync. The last successful sync time is always visible.
 - Installable PWA: the app shell is precached on the first visit, an offline read-only copy of your data is opt-in, and a new deploy updates the app by itself.
@@ -155,6 +158,18 @@ Put HTTPS in front of it. With Tailscale this is one command:
 tailscale serve --bg --https=10456 http://127.0.0.1:8198
 ```
 
+### Backups off the server
+
+The app writes a consistent SQLite backup every day and keeps 14, but they live in `./data/backups`, on the same disk as the database. `scripts/pull_backups.sh` copies them to another computer over ssh (they are streamed out of the container, because the folder belongs to the container user) and checks that the newest copy is intact. To run it every 6 hours and at login on a Mac:
+
+```sh
+mkdir -p ~/.local/bin ~/Library/Logs && cp scripts/pull_backups.sh ~/.local/bin/demel-pull-backups.sh
+sed "s|__HOME__|$HOME|g" scripts/com.demel.pull-backups.plist > ~/Library/LaunchAgents/com.demel.pull-backups.plist
+launchctl bootstrap gui/$(id -u) ~/Library/LaunchAgents/com.demel.pull-backups.plist
+```
+
+Copies go to `~/Backups/demel` (override with `DEMEL_BACKUP_DIR`, ssh name with `DEMEL_SSH_HOST`); the log is `~/Library/Logs/demel-pull-backups.log`.
+
 Set `APP_URL` in `.env` to the exact public origin (scheme, host and port). It is used for the CSRF origin check, the OAuth redirect URI and the secure cookie flag.
 
 ## Connect Fitbit / Google Health
@@ -201,7 +216,7 @@ The JSON export (Settings → Your data) restores health entries by ID; profile,
 npm run build                # type check + production build
 ```
 
-GitHub Actions runs the same pytest suite and build on every push (`.github/workflows/ci.yml`).
+GitHub Actions runs the same pytest suite, the build and a browser smoke test (`scripts/ui_smoke.sh`: login, Protocols, profile autosave, service worker) on every push (`.github/workflows/ci.yml`).
 
 The browser checks in `scripts/` also need Playwright (`pip install playwright`) and an isolated test backend. They create test records, so never point them at your real database:
 
@@ -228,15 +243,18 @@ backend/
   google_data.py    lossless daily archive for 42 data types
   coach_tools.py    tools the AI coach may call to log entries
   scheduler.py      background loop: daily backup and hourly Google sync
+  protocols.py      weekly scorecard against the book's targets
   db.py             SQLite helpers, encrypted secrets, backups
 frontend/
   main.ts           state, actions, forms, motion system
+  profile.ts        profile autosave (only changed fields are sent)
+  constants.ts      field limits, route titles, built-in food list
   views.ts          screens
   screens.ts        Home, ring details, Journal, Fitness, Biology
   orb.ts            recovery orb (WebGL shader)
   eyes.ts           ask-bar avatar eyes
   demo.ts           synthetic demo data
-  sw.js             service worker (bundled by vite-plugin-pwa)
+  sw.js             service worker (vite.config.js injects the list of built files)
   insights.ts       Google data and long-term health views
   ui.ts             components, charts, wordmark
   icons.ts          generated Streamline duo icons
@@ -244,7 +262,7 @@ frontend/
 public/             logo, icons, PWA manifest
 docs/               design system and scientific method
 tests/              pytest suite
-scripts/            browser checks, screenshots, icon export
+scripts/            browser checks and smoke test, screenshots, icon export, backup pull
 .github/workflows/  CI (tests + build)
 ```
 

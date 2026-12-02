@@ -70,3 +70,23 @@ def test_removed_endpoints_are_gone(logged):
         r = getattr(logged, method)(path)
         assert r.status_code in (404, 405), (method, path, r.status_code)
     assert 'hydration' not in logged.get('/api/state').json()
+
+
+def test_profile_update_changes_only_the_sent_fields(logged):
+    full = logged.get('/api/state').json()['profile']
+    assert logged.put('/api/profile', json={**full, 'ai_consent': True, 'ai_model': 'a/b'}).status_code == 200
+    # a stale tab sends just one field and must not revert the others
+    assert logged.put('/api/profile', json={'steps_goal': 9000}).status_code == 200
+    after = logged.get('/api/state').json()['profile']
+    assert after['steps_goal'] == 9000 and after['ai_consent'] is True and after['ai_model'] == 'a/b'
+    assert logged.put('/api/profile', json={'steps_goal': 5}).status_code == 422
+    assert logged.get('/api/state').json()['profile']['steps_goal'] == 9000
+
+
+def test_password_change_counts_wrong_attempts(logged):
+    from backend import main
+    main.login_attempts.clear()
+    bad = {'current': 'not-the-password', 'password': 'a-new-password-123'}
+    assert [logged.post('/api/auth/password', json=bad).status_code for _ in range(8)] == [403] * 8
+    assert logged.post('/api/auth/password', json=bad).status_code == 429
+    main.login_attempts.clear()

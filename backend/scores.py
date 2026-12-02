@@ -3,6 +3,8 @@ import math
 import statistics
 from datetime import date, timedelta
 
+from .models import drank
+
 
 def daily(entries):
     days = {}
@@ -61,7 +63,7 @@ def dashboard(entries, profile, on, hr=None, steps=None, measurements=None):
             previous = (date.fromisoformat(key) - timedelta(days=1)).isoformat()
             journal = days.get(previous, {}).get("journal")
             if journal and d.get("sleep"):
-                groups[journal.get(tag, False)].append(d["sleep"]["minutes"] / 60)
+                groups[bool(drank(journal)) if tag == "alcohol" else journal.get(tag, False)].append(d["sleep"]["minutes"] / 60)
         if min(map(len, groups.values())) >= 3 and sum(map(len, groups.values())) >= 10:
             correlations.append({"label": label, "difference_hours": round(statistics.mean(groups[True]) - statistics.mean(groups[False]), 2),
                                  "with": len(groups[True]), "without": len(groups[False]), "note": "A pattern in your records, not proof of cause."})

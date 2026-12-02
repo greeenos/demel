@@ -1500,3 +1500,36 @@ body[data-bevel] .page-heading { display: none; }
 .cap strong { font-size: 21px; font-weight: 600; letter-spacing: -.02em; line-height: 1.1; font-variant-numeric: tabular-nums; }
 .cap strong small { font-size: .55em; font-weight: 600; margin-left: 1px; color: var(--muted); }
 .cap > span > small { font-size: 12px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+
+
+/* Profile & goals: collapsed by default, saved automatically */
+.profile-card { margin-top: 0; }
+.profile-card > summary { font-size: inherit; color: var(--text); }
+.profile-card > summary::before { order: 2; margin-left: auto; }
+.profile-card[open] > summary { margin-bottom: 20px; }
+.summary-text { display: grid; gap: 3px; min-width: 0; }
+.summary-text h2 { font-size: 16.5px; }
+.summary-text small { font-size: 13px; font-weight: 500; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.save-state { margin-top: 14px; font-size: 13px; color: var(--muted); }
+.save-state[data-state=saving] { color: var(--muted); }
+.save-state[data-state=saved] { color: var(--green); }
+.save-state[data-state=error] { color: var(--coral); }
+
+/* Protocols scorecard */
+.proto-summary .b-value small { font-size: 16px; font-weight: 500; color: var(--muted); }
+.proto-summary p { margin-top: 10px; font-size: 13px; line-height: 1.45; }
+.proto-row { display: grid; grid-template-columns: 12px 1fr auto; align-items: center; gap: 4px 12px; padding: 14px 0; }
+.proto-row + .proto-row { border-top: 1px solid rgba(255,255,255,.06); }
+.proto-dot { width: 10px; height: 10px; border-radius: 50%; background: var(--faint); }
+.proto-row[data-status=ok] .proto-dot { background: var(--green); }
+.proto-row[data-status=mid] .proto-dot { background: var(--orange); }
+.proto-row[data-status=low] .proto-dot { background: var(--coral); }
+.proto-main b { display: block; font-size: 16px; font-weight: 600; }
+.proto-main small, .proto-val small { display: block; font-size: 12.5px; color: var(--muted); }
+.proto-val { text-align: right; }
+.proto-val strong { font-size: 17px; font-weight: 640; font-variant-numeric: tabular-nums; }
+.proto-row .mini-bar { grid-column: 2 / -1; flex: none; }
+.proto-row[data-status=ok] .mini-bar i { background: var(--green); }
+.proto-row[data-status=mid] .mini-bar i { background: var(--orange); }
+.proto-row[data-status=low] .mini-bar i { background: var(--coral); }
+.proto-note { grid-column: 2 / -1; font-size: 12.5px; color: var(--muted); }

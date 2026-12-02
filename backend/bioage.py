@@ -14,6 +14,7 @@ from datetime import date, timedelta
 
 from .age import chronological_age, phenoage
 from .analytics import FRIEND_MEDIANS
+from .models import drinks
 
 GOMPERTZ = 0.085          # ln-mortality increase per year of age
 MUTUAL_ADJUSTMENT = 0.5   # single-exposure HRs are halved to approximate mutual adjustment of correlated habits
@@ -234,10 +235,8 @@ def alcohol(entries, window, sex):
     for e in entries:
         if e["kind"] == "journal" and window[0] <= e["day"] <= window[-1]:
             d = e["data"]
-            if d.get("alcohol_drinks") is not None:
-                days[e["day"]] = d["alcohol_drinks"]
-            elif d.get("alcohol") is False:
-                days[e["day"]] = 0
+            if drinks(d) is not None:
+                days[e["day"]] = drinks(d)
     limit = 4 if sex == "male" else 2
     if len(days) < 7:
         return factor("alcohol", "Alcohol", "lifestyle", None, "drinks/week", None, len(days), ["alcohol"],

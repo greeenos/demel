@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<!-- macOS LaunchAgent template for scripts/pull_backups.sh: every 6 hours and at login. __HOME__ is replaced on install (see README). -->
+<plist version="1.0">
+<dict>
+  <key>Label</key>
+  <string>com.demel.pull-backups</string>
+  <key>ProgramArguments</key>
+  <array>
+    <string>/bin/sh</string>
+    <string>__HOME__/.local/bin/demel-pull-backups.sh</string>
+  </array>
+  <key>EnvironmentVariables</key>
+  <dict>
+    <key>PATH</key>
+    <string>/usr/local/bin:/opt/homebrew/bin:/usr/bin:/bin</string>
+  </dict>
+  <key>StartInterval</key>
+  <integer>21600</integer>
+  <key>RunAtLoad</key>
+  <true/>
+  <key>StandardOutPath</key>
+  <string>__HOME__/Library/Logs/demel-pull-backups.log</string>
+  <key>StandardErrorPath</key>
+  <string>__HOME__/Library/Logs/demel-pull-backups.log</string>
+</dict>
+</plist>
