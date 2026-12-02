@@ -1,6 +1,6 @@
-/* Built by vite-plugin-pwa (injectManifest, vite.config.js): the build replaces self.__WB_MANIFEST with every
-   hashed file it emitted, so all of them are precached and each build gets its own cache name (no manual bump). */
-const PRECACHE=self.__WB_MANIFEST.map(e=>'/'+e.url.replace(/^\//,'')).filter(u=>u!=='/index.html');
+/* vite.config.js (precacheManifest) swaps the PRECACHE_FILES token on the next line for the list of every built
+   file, so all of them are precached and each build gets its own cache name (no manual bump). */
+const PRECACHE=self.__PRECACHE_FILES.map(e=>'/'+e.url.replace(/^\//,'')).filter(u=>u!=='/index.html');
 const CACHE='demel-shell-'+[...PRECACHE.join()].reduce((h,c)=>(h*31+c.charCodeAt(0))|0,0).toString(36);
 const SHELL=['/','/manifest.webmanifest','/icon-192.png','/icon-512.png'];
 self.addEventListener('install',event=>{event.waitUntil((async()=>{const cache=await caches.open(CACHE);await cache.addAll([...SHELL,...PRECACHE]);await self.skipWaiting();})());});

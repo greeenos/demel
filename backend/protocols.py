@@ -9,9 +9,13 @@ import statistics
 from datetime import date, datetime, timedelta
 from zoneinfo import ZoneInfo
 
+from .models import drank, drinks
+
 WINDOW = 7
-FIBER_G = {"male": 35, "female": 25, "unspecified": 30}  # Nutrition Protocol 4: at least 35 g men, 25 g women
 LB_PER_KG = 2.2046
+# Activity names as stored: manual entries use the app's list, Google sends its exerciseType in lower case.
+STRENGTH = {"strength", "strength_training", "weightlifting", "weight_training"}
+NOT_CARDIO = STRENGTH | {"walking", "power_walking", "yoga"}  # walking is the steps row; yoga is mobility
 
 
 def status(progress):
@@ -45,11 +49,15 @@ def bedtime_spread(sleeps, timezone):
     return math.sqrt(max(0, -2 * math.log(max(r, 1e-10)))) * 1440 / (2 * math.pi)
 
 
-def weekly(days, entries, profile, on):
-    """`days` is scores.daily(entries); the week is the 7 days ending `on`."""
+def weekly(days, entries, profile, on, today=None):
+    """`days` is scores.daily(entries); the week is the 7 days ending `on`.
+
+    Averages (steps, protein, fiber) skip today while it is not over: at 09:00 today holds one breakfast and
+    800 steps, which would drag a good week down."""
     end = date.fromisoformat(on)
     keys = [(end - timedelta(i)).isoformat() for i in range(WINDOW - 1, -1, -1)]
     week = [days.get(k, {}) for k in keys]
+    finished = week[:-1] if on == today else week
     journals = [d.get("journal") or {} for d in week]
     journaled = any(journals)
     active = any(week)  # a week without any data says nothing about missed sessions
@@ -69,7 +77,8 @@ def weekly(days, entries, profile, on):
     sleeps = [d["sleep"] for d in week if d.get("sleep")]
     hours = statistics.mean(s["minutes"] for s in sleeps) / 60 if len(sleeps) >= 3 else None
     spread = bedtime_spread(sleeps, profile.timezone)
-    drinks = sum(j["alcohol_drinks"] if j.get("alcohol_drinks") is not None else int(bool(j.get("alcohol"))) for j in journals)
+    # A "yes" without a count is at least one drink.
+    total_drinks = sum(drinks(j) if drinks(j) is not None else int(bool(drank(j))) for j in journals)
     sleep = [
         item("sleep_hours", "Sleep duration", "Sleep Protocol 4", "–" if hours is None else f"{hours:.1f} h", f"{profile.sleep_goal:g} h",
              None if hours is None else hours / profile.sleep_goal, "Average over the nights with data."),
@@ -77,21 +86,21 @@ def weekly(days, entries, profile, on):
              None if spread is None else (1 if spread <= 30 else 30 / spread), "How much your bedtime moved this week."),
         count_item("late_caffeine", "No late caffeine", "Sleep Protocol 11", "late_caffeine", 0, True),
         count_item("device_in_bed", "No device in bed", "Sleep Protocol 14", "device_in_bed", 0, True),
-        item("alcohol", "Alcohol", "Sleep Protocol 12", "–" if not journaled else f"{drinks} drinks", "2 or fewer",
-             None if not journaled else (1 if drinks <= 2 else 2 / drinks), "Zero to two drinks a week; none within 8 h of sleep."),
+        item("alcohol", "Alcohol", "Sleep Protocol 12", "–" if not journaled else f"{total_drinks} drinks", "2 or fewer",
+             None if not journaled else (1 if total_drinks <= 2 else 2 / total_drinks), "Zero to two drinks a week; none within 8 h of sleep."),
     ]
 
-    steps = [d["steps"] for d in week if d.get("steps") is not None]
+    steps = [d["steps"] for d in finished if d.get("steps") is not None]
     avg_steps = statistics.mean(steps) if len(steps) >= 3 else None
-    strength = [w for w in workouts if w.get("activity") == "strength"]
-    cardio = [w for w in workouts if w.get("activity") != "strength" and w["minutes"] >= 6]
+    strength = [w for w in workouts if w.get("activity") in STRENGTH]
+    cardio = [w for w in workouts if w.get("activity") not in NOT_CARDIO and w["minutes"] >= 6]
     mix = (sum(w["minutes"] >= 45 for w in cardio), sum(25 <= w["minutes"] < 45 for w in cardio), sum(w["minutes"] < 25 for w in cardio))
     exercise = [
         item("steps", "Daily steps", "Exercise Protocol 1", "–" if avg_steps is None else number(avg_steps), "7 000+",
              None if avg_steps is None else avg_steps / 7000, "10 000 is even better."),
         item("resistance", "Resistance training", "Exercise Protocol 2", f"{len(strength)} sessions", "3 a week", len(strength) / 3 if active else None),
         item("cardio", "Cardio sessions", "Exercise Protocol 3", f"{len(cardio)} sessions", "3 a week", len(cardio) / 3 if active else None,
-             f"Long {mix[0]} · medium {mix[1]} · brief {mix[2]} (45+ min, 25–44, under 25)."),
+             f"Long {mix[0]} · medium {mix[1]} · brief {mix[2]} (45+ min, 25–44, under 25). Walking has its own row."),
         count_item("stretching", "Mobility work", "Exercise Protocol 4", "stretching", 2),
     ]
 
@@ -102,17 +111,17 @@ def weekly(days, entries, profile, on):
         count_item("cold", "Cold exposure", "Stress Protocol 2", "cold_exposure", 3),
     ]
 
-    eaten = [d for d in week if d.get("calories")]
+    eaten = [d for d in finished if d.get("calories")]
     weight = next((days[k]["weight"] for k in sorted(days, reverse=True) if k <= on and days[k].get("weight")), None)
     protein = statistics.mean(d["protein"] for d in eaten) if len(eaten) >= 3 else None
-    protein_goal = weight * LB_PER_KG if weight else None
     fiber = statistics.mean(d["fiber"] for d in eaten) if len(eaten) >= 3 else None
-    fiber_goal = FIBER_G[profile.sex]
+    book_protein = f" The book suggests about 1 g per pound of bodyweight ({weight * LB_PER_KG:.0f} g for you)." if weight else ""
+    # One goal per nutrient: the one in Settings. The book numbers are shown as a note, not as a second target.
     nutrition = [
-        item("protein", "Protein", "Nutrition Protocol 3", "–" if protein is None else f"{protein:.0f} g", "–" if not protein_goal else f"{protein_goal:.0f} g",
-             None if protein is None or not protein_goal else protein / protein_goal, "About 1 g per pound of bodyweight; needs a weight measurement."),
-        item("fiber", "Fiber", "Nutrition Protocol 4", "–" if fiber is None else f"{fiber:.0f} g", f"{fiber_goal} g",
-             None if fiber is None else fiber / fiber_goal),
+        item("protein", "Protein", "Nutrition Protocol 3", "–" if protein is None else f"{protein:.0f} g", f"{profile.protein_goal} g",
+             None if protein is None else protein / profile.protein_goal, "Your goal from Settings." + book_protein),
+        item("fiber", "Fiber", "Nutrition Protocol 4", "–" if fiber is None else f"{fiber:.0f} g", f"{profile.fiber_goal} g",
+             None if fiber is None else fiber / profile.fiber_goal, "Your goal from Settings. The book suggests at least 35 g for men and 25 g for women."),
         count_item("added_sugar", "No added sugar", "Nutrition Protocol 1", "added_sugar", 0, True),
     ]
 

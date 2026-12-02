@@ -12,6 +12,21 @@ class Model(BaseModel):
 REMOVED_SETTINGS = {"water_goal", "notify_enabled", "morning_time", "evening_time", "water_reminders", "workout_reminders"}
 
 
+def drinks(journal):
+    """Drinks in a journal record: the count if given, 0 if marked dry, None if drank (amount unknown) or nothing logged."""
+    if journal.get("alcohol_drinks") is not None:
+        return journal["alcohol_drinks"]
+    return 0 if journal.get("alcohol") is False else None
+
+
+def drank(journal):
+    """True or False when the record says anything about alcohol, None when it says nothing."""
+    n = drinks(journal)
+    if n is not None:
+        return n > 0
+    return True if journal.get("alcohol") else None
+
+
 class Profile(Model):
     name: str = Field(default="", max_length=80)
     birthdate: date | None = None

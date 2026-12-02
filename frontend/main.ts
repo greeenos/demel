@@ -1,8 +1,10 @@
 import './style.css';
 import { metricDetail } from './insights';
-import { type Obj, esc, fmt, icon, button, input, number, select, toggle, wordmark } from './ui';
+import { type Obj, esc, fmt, icon, button, input, number, select, toggle, wordmark, textArea, fieldsNumeric } from './ui';
 import { nav, meals, activities, todayView, healthView, nutritionView, workoutsView, coachView, settingsView, chatMeta, profileSummary } from './views';
 import { demoState } from './demo';
+import { metricLabels, labLabels, navColor, BEVEL, titleMap, foodBasics } from './constants';
+import { createProfileSaver } from './profile';
 import { mountOrb } from './orb';
 import { startEyes } from './eyes';
 import { homeView, ringDetail, journalView, fitnessView, biologyView, protocolsView, bioCategoryModal, bioConfidenceModal, methodModal, sessionModal, addMenu, askBar, type Ring } from './screens';
@@ -18,24 +20,7 @@ let enter:''|'up'|'next'|'prev'='up';
 const pillPrev:Record<string,{x:number,y:number,w:number,h:number}>={};
 const reducedMotion=()=>matchMedia('(prefers-reduced-motion: reduce)').matches;
 const sheet=document.createElement('dialog');sheet.className='sheet';document.body.append(sheet);
-const metricLabels:Obj={rhr:['Resting heart rate','bpm',20,200],hrv:['HRV (RMSSD)','ms',1,500],steps:['Steps','',0,200000],active_kcal:['Active energy','kcal',0,20000],weight:['Weight','kg',20,400],spo2:['SpO₂','%',50,100],respiratory_rate:['Breathing rate','/min',3,60],temperature:['Skin temperature','°C',20,45],vo2max:['VO₂ max','ml/kg/min',5,100],systolic:['Systolic pressure','mmHg',60,260],diastolic:['Diastolic pressure','mmHg',30,160]};
-const labLabels:Obj={albumin:['Albumin','g/L',100],creatinine:['Creatinine','µmol/L',3000],glucose:['Glucose','mmol/L',60],crp:['CRP','mg/L',1000],lymphocytes:['Lymphocytes','%',100],mcv:['MCV','fL',200],rdw:['RDW','%',60],alp:['ALP','U/L',3000],wbc:['White blood cells','10⁹/L',300]};
-const navColor:Obj={today:'var(--orange)',journal:'#c8a64b',fitness:'var(--coral)',biology:'var(--pink)',protocols:'var(--green)',health:'var(--coral)',nutrition:'var(--green)',workouts:'var(--pink)',coach:'var(--purple)'};
-const BEVEL=['today','journal','fitness','biology','protocols','strain','recovery','sleep'];
 const requestedInsights=new Set<string>();
-const titleMap:Obj={journal:['Habits in context.','Journal'],fitness:['Training load and cardio.','Fitness'],biology:['Biological age.','Biology'],protocols:['Your week against the book.','Protocols'],strain:['Strain','Strain'],recovery:['Recovery','Recovery'],sleep:['Sleep','Sleep'],today:['Your health, in context.','Today'],health:['Every measurement has its context.','Health'],nutrition:['Good food. Good feeling.','Nutrition'],workouts:['Movement that suits you.','Training'],coach:['Ask. Get to know yourself.','Demel AI'],settings:['Everything your way.','Settings']};
-const foodBasics:Obj[]=[
- {name:'Rolled oats',calories:370,protein:13,carbs:60,fat:7,fiber:10,grams:100},
- {name:'Greek yogurt 0%',calories:59,protein:10,carbs:3.6,fat:.4,fiber:0,grams:100},
- {name:'Banana',calories:89,protein:1.1,carbs:23,fat:.3,fiber:2.6,grams:100},
- {name:'Eggs',calories:143,protein:12.6,carbs:.7,fat:9.5,fiber:0,grams:100},
- {name:'Chicken breast, cooked',calories:165,protein:31,carbs:0,fat:3.6,fiber:0,grams:100},
- {name:'Rice, cooked',calories:130,protein:2.7,carbs:28,fat:.3,fiber:.4,grams:100},
- {name:'Salmon, cooked',calories:206,protein:22,carbs:0,fat:12,fiber:0,grams:100},
- {name:'Apple',calories:52,protein:.3,carbs:14,fat:.2,fiber:2.4,grams:100},
- {name:'Olive oil',calories:884,protein:0,carbs:0,fat:100,fiber:0,grams:100},
- {name:'Broccoli',calories:34,protein:2.8,carbs:6.6,fat:.4,fiber:2.6,grams:100}
-];
 
 function toast(message:string,error=false){const el=document.querySelector<HTMLElement>('#toast')!;el.textContent=message;el.className='visible'+(error?' error':'');setTimeout(()=>el.className='',5000);}
 async function api(path:string,method='GET',body?:unknown):Promise<any>{
@@ -135,8 +120,6 @@ const closeNow=sheet.close.bind(sheet);
 sheet.close=()=>{if(!sheet.open||closeTimer)return;if(reducedMotion()){closeNow();return;}sheet.classList.add('closing');closeTimer=window.setTimeout(()=>{closeTimer=0;sheet.classList.remove('closing');closeNow();},190);};
 function modal(title:string,html:string){if(closeTimer){clearTimeout(closeTimer);closeTimer=0;sheet.classList.remove('closing');}sheet.innerHTML=`<div class="sheet-head"><h2>${esc(title)}</h2><button class="icon-btn" data-action="close" aria-label="Close">${icon('close')}</button></div><div class="sheet-body">${html}</div>`;if(!sheet.open)sheet.showModal();}
 sheet.addEventListener('click',e=>{if(e.target===sheet)sheet.close();});
-const textArea=(name:string,label:string,value='')=>`<label class="field"><span>${label}</span><textarea name="${name}" rows="3" maxlength="5000">${esc(value)}</textarea></label>`;
-const fieldsNumeric=(data:Obj,names:string[])=>{for(const k of names)data[k]=data[k]===''?null:Number(data[k]);return data;};
 
 function entryForm(kind:string,entry?:Obj,preset?:Obj){
  if(!state)return;
@@ -221,37 +204,15 @@ document.addEventListener('keydown',e=>{if(e.key==='Enter'&&!e.shiftKey&&(e.targ
 document.addEventListener('click',e=>{const target=(e.target as HTMLElement).closest<HTMLElement>('[data-action]');if(!target)return;e.preventDefault();if(target instanceof HTMLButtonElement&&target.disabled)return;const value=target.dataset.action!;action(value,target).catch(e=>toast(e.message,true));});
 document.addEventListener('input',e=>{const el=e.target as HTMLInputElement;if(el.id==='exercise-search'){const q=el.value.toLocaleLowerCase();sheet.querySelectorAll<HTMLElement>('.exercise-item').forEach(item=>item.hidden=!item.textContent!.toLocaleLowerCase().includes(q));}if(el.id==='metric-search'){const query=el.value.toLocaleLowerCase();document.querySelectorAll<HTMLElement>('.metric-tile').forEach(tile=>tile.hidden=!tile.textContent!.toLocaleLowerCase().includes(query));const extra=document.querySelector<HTMLDetailsElement>('.other-metrics');if(extra)extra.open=!!query;}});
 document.addEventListener('change',async e=>{const target=e.target as HTMLInputElement;try{
- if(target.form?.id==='profile-form'){const form=target.form;clearTimeout(profileTimer);profileTimer=window.setTimeout(()=>saveProfile(form).catch(err=>toast(err.message,true)),500);return;}
+ if(target.form?.id==='profile-form'){profileSaver.queue(target.form,target.name,err=>toast(err.message,true));return;}
  if(target.id==='metric-field'){const typ=target.dataset.type!,day=target.dataset.day!;const result=await api('/google/data?typ='+encodeURIComponent(typ)+'&day='+day);const spec=state!.google_metrics.find((m:Obj)=>m.type===typ);modal(spec.label,metricDetail(result,spec,target.value));}
  if(target.id==='day-picker'){selectedDay=target.value;if(demo){state=demoState(selectedDay);render();}else await load();}
  if(target.id==='import-file'&&target.files?.[0]){const f=target.files[0];if(f.size>8000000)throw new Error('The file is too large.');const data=JSON.parse(await f.text());if(!confirm(`Restore ${data.entries?.length||0} entries? Matching IDs will be overwritten.`))return;const r=await api('/import','POST',{format:data.format,entries:data.entries});await load();toast(`Imported ${r.saved} entries.`);}
  if(target.id==='food-image'&&target.files?.[0]){const f=target.files[0];if(f.size>20000000)throw new Error('Choose a photo smaller than 20 MB.');const bitmap=await createImageBitmap(f);const canvas=document.createElement('canvas'),scale=Math.min(1,1200/Math.max(bitmap.width,bitmap.height));canvas.width=Math.round(bitmap.width*scale);canvas.height=Math.round(bitmap.height*scale);canvas.getContext('2d')!.drawImage(bitmap,0,0,canvas.width,canvas.height);bitmap.close();activeImage=canvas.toDataURL('image/jpeg',.82);document.querySelector('#photo-preview')!.innerHTML=`<img src="${activeImage}" alt="Selected meal photo"><small>The photo is ready. It is sent when you tap Estimate values.</small>`;}
  }catch(err){toast((err as Error).message,true);}});
 
-/* Profile & goals autosave: no page re-render, so focus and the open section survive. */
-let profileTimer=0;
-async function saveProfile(form:HTMLFormElement){
- clearTimeout(profileTimer);
- const note=form.querySelector<HTMLElement>('#profile-state')!;
- if(!form.checkValidity()){note.textContent='Fix the highlighted value to save.';note.dataset.state='error';return;}
- const data=Object.fromEntries(new FormData(form).entries()) as Obj;
- fieldsNumeric(data,['height_cm','sleep_goal','steps_goal','calorie_goal','protein_goal','fiber_goal','carb_goal','fat_goal']);
- data.birthdate=data.birthdate||null;data.offline_cache=!!form.querySelector<HTMLInputElement>('[name="offline_cache"]')?.checked;
- note.textContent='Saving…';note.dataset.state='saving';
- try{
-  const profile={...state!.profile,...data};
-  if(!demo)await api('/profile','PUT',profile);
-  state!.profile=profile;
-  document.documentElement.dataset.theme=profile.theme||'system';
-  const name=String(profile.name||'').trim();
-  const welcome=document.querySelector('.welcome');if(welcome?.firstChild)welcome.firstChild.textContent=name?`Hi, ${name} `:'Welcome to your space ';
-  const avatar=document.querySelector('.avatar');if(avatar)avatar.textContent=(name||'V').charAt(0).toUpperCase();
-  const summary=document.querySelector('#profile-summary');if(summary)summary.textContent=profileSummary(profile);
-  if(profile.offline_cache&&!demo)localStorage.setItem('demel-snapshot',JSON.stringify(state));else localStorage.removeItem('demel-snapshot');
-  note.textContent='Saved';note.dataset.state='saved';
-  if(!demo)api('/state?day='+selectedDay).then(fresh=>{state=fresh;}).catch(()=>{});  // scores depend on age, sex and height
- }catch(err){note.textContent=(err as Error).message;note.dataset.state='error';throw err;}
-}
+/* Profile & goals autosave lives in profile.ts; it gets the app state through this small window. */
+const profileSaver=createProfileSaver({state:()=>state,setState:s=>{state=s;},demo:()=>demo,api,day:()=>selectedDay});
 document.addEventListener('submit',async e=>{
  const form=e.target as HTMLFormElement;if(!form.id)return;e.preventDefault();
  const submit=form.querySelector<HTMLButtonElement>('button[type="submit"]');if(submit?.disabled)return;if(submit)submit.disabled=true;
@@ -278,9 +239,9 @@ document.addEventListener('submit',async e=>{
   if(saveFood)await api('/entries','POST',{kind:'food',day,data});
   sheet.close();await load();if(kind==='lab'||kind==='clock')document.querySelector('.optional-labs')?.setAttribute('open','');toast('Entry saved.');
  }
- if(form.id==='profile-form'){await saveProfile(form);}
+ if(form.id==='profile-form'){await profileSaver.save(form);}
  if(form.id==='google-form'){const values=Object.fromEntries(Object.entries(data).filter(([,v])=>String(v).trim()));if(!Object.keys(values).length)throw new Error('Fill in the OAuth details.');await api('/connections','PUT',values);await load();toast('Google OAuth details saved.');}
- if(form.id==='ai-form'){if(data.openrouter)await api('/connections','PUT',{openrouter:data.openrouter});await api('/profile','PUT',{...state!.profile,ai_model:data.ai_model.trim(),ai_consent:checked('ai_consent')});await load();toast('AI settings saved.');}
+ if(form.id==='ai-form'){if(data.openrouter)await api('/connections','PUT',{openrouter:data.openrouter});await api('/profile','PUT',{ai_model:data.ai_model.trim(),ai_consent:checked('ai_consent')});await load();toast('AI settings saved.');}
  if(form.id==='password-form'){await api('/auth/password','POST',data);form.reset();toast('Password changed. Other sessions were logged out.');}
  if(form.id==='chat-form')await sendChat(String(data.message));
  if(form.id==='ask-form'){const message=String(data.message||'').trim();if(message){navigate('coach');await sendChat(message);}}

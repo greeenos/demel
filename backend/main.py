@@ -134,7 +134,7 @@ def auth_status(request: Request):
     return {"authenticated": authenticated(session_cookie(request))}
 
 
-async def check_password(password, request):
+async def check_password(password, request, status=401, detail="Wrong password."):
     ip = request.client.host if request.client else "unknown"
     attempts = login_attempts[ip]
     while attempts and attempts[0] < time.time() - 900:
@@ -143,7 +143,7 @@ async def check_password(password, request):
         raise HTTPException(429, "Too many attempts. Try again in 15 minutes.")
     if not await asyncio.to_thread(password_matches, password):
         attempts.append(time.time())
-        raise HTTPException(401, "Wrong password.")
+        raise HTTPException(status, detail)
     attempts.clear()
 
 
@@ -181,10 +181,9 @@ class PasswordChange(Model):
 
 
 @app.post("/api/auth/password")
-def change_password(body: PasswordChange, request: Request):
-    if not password_matches(body.current):
-        raise HTTPException(403, "Current password is wrong.")
-    db.put("password_hash", password_hash(body.password))
+async def change_password(body: PasswordChange, request: Request):
+    await check_password(body.current, request, 403, "Current password is wrong.")
+    db.put("password_hash", await asyncio.to_thread(password_hash, body.password))
     with db.db() as c:
         c.execute("DELETE FROM sessions WHERE token<>?", (hashlib.sha256(session_cookie(request).encode()).hexdigest(),))
     return {"ok": True}
@@ -194,8 +193,17 @@ def profile():
     return Profile.model_validate(db.get("profile", {}))
 
 
-def physiology(p, on, entries=None, measurements=None):
+def data_revision():
+    """Changes whenever any entry or Google archive row is added, edited or removed."""
+    with db.db() as c:
+        return (tuple(c.execute("SELECT count(*), max(updated) FROM entries").fetchone()),
+                tuple(c.execute("SELECT count(*), max(updated) FROM google_days").fetchone()))
+
+
+def physiology(p, on, entries=None, measurements=None, revision=None):
     """Rings, trends, training load and biological age for one day (minute data from Google)."""
+    # Read before the data: a write in between can then only cause a cache miss, never stale numbers.
+    revision = revision or data_revision()
     start = (date.fromisoformat(on) - timedelta(days=95)).isoformat()
     after = (date.fromisoformat(on) + timedelta(days=1)).isoformat()
     entries = entries if entries is not None else db.entries(start, on)
@@ -203,7 +211,7 @@ def physiology(p, on, entries=None, measurements=None):
     hr = google_data.minutes("heart-rate-minutes", start, after)
     steps = google_data.minutes("steps-minutes", start, after)
     days = daily([e for e in entries if e["day"] <= on])
-    eng = physiology_engine.Engine(days, entries, p, on, hr, steps, measurements)
+    eng = physiology_engine.Engine(days, entries, p, on, hr, steps, measurements, cache_key=(revision, on, p.model_dump_json()))
     rings = physiology_engine.compute(days, entries, p, on, hr, steps, measurements, engine=eng)
     rings["journal_insights"] = physiology_engine.journal_insights(eng, entries, on)
     return rings, bioage.biological_age(eng, entries, p, on), (hr, steps)
@@ -213,9 +221,10 @@ def physiology(p, on, entries=None, measurements=None):
 def state(day: date | None = None):
     p = profile()
     on = (day or datetime.now(ZoneInfo(p.timezone)).date()).isoformat()
+    revision = data_revision()
     all_entries = db.state_entries((date.fromisoformat(on)-timedelta(days=95)).isoformat(), on)
     measurements = google_data.summaries((date.fromisoformat(on)-timedelta(days=95)).isoformat(), on)
-    rings, bio, (hr, steps) = physiology(p, on, all_entries, measurements)
+    rings, bio, (hr, steps) = physiology(p, on, all_entries, measurements, revision)
     ages = []
     for e in all_entries:
         if e["kind"] == "lab":
@@ -225,7 +234,7 @@ def state(day: date | None = None):
     with db.db() as c:
         chat = [dict(r) for r in c.execute("SELECT * FROM (SELECT * FROM chat ORDER BY id DESC LIMIT 80) ORDER BY id")]
     return {**dashboard(all_entries, p, on, hr, steps, measurements), "rings": rings, "bioage": bio, "methods": physiology_engine.METHODS,
-            "insights": ai_insights_cached(on), "protocols": protocols.weekly(daily(all_entries), all_entries, p, on), "profile": p.model_dump(mode="json"), "entries": all_entries,
+            "insights": ai_insights_cached(on), "protocols": protocols.weekly(daily(all_entries), all_entries, p, on, datetime.now(ZoneInfo(p.timezone)).date().isoformat()), "profile": p.model_dump(mode="json"), "entries": all_entries,
             "ages": ages, "analytics": analyze(all_entries, measurements, p, on), "google_metrics": google_data.status(on),
             "studies": STUDIES, "chat": chat, "server_time": db.now(), "connections": {
             "openrouter": bool(db.secret("openrouter")), "google_configured": bool(db.secret("google_client_id") and db.secret("google_client_secret")),
@@ -245,7 +254,9 @@ def training_history(before: date | None = None, limit: int = Query(default=30, 
 
 @app.put("/api/profile")
 def update_profile(body: Profile):
-    db.put("profile", body.model_dump(mode="json"))
+    """Only the fields in the request change; a stale tab cannot revert fields it did not send."""
+    merged = {**profile().model_dump(mode="json"), **body.model_dump(mode="json", exclude_unset=True)}
+    db.put("profile", Profile.model_validate(merged).model_dump(mode="json"))
     return {"ok": True}
 
 
@@ -416,10 +427,8 @@ async def ai_models():
         raise HTTPException(502, "Could not load models. Enter a model ID by hand.")
 
 
-@app.post("/api/ai/chat")
-async def ai_chat(body: Chat):
-    p = profile()
-    today = datetime.now(ZoneInfo(p.timezone)).date()
+def chat_system(p, today):
+    """The system prompt with the user's data (a few seconds of CPU: call it from a worker thread)."""
     records = db.entries((today - timedelta(days=30)).isoformat(), today.isoformat())
     measurements = google_data.summaries((today-timedelta(days=30)).isoformat(), today.isoformat())
     context = dashboard(records, p, today.isoformat())
@@ -450,6 +459,14 @@ async def ai_chat(body: Chat):
               "Strain, Recovery, Sleep, Stress, Energy and biological age come from the app's documented engine (rings_today, biological_age); quote them, never recompute or invent them. Do not recommend medication changes or dangerous diets. Correlation is not causation. "
               "Lab results must be interpreted by a doctor. Data for the last 30 days: " + serialize_ai_context(context)
               + f". Goals: sleep {p.sleep_goal} h, energy {p.calorie_goal} kcal, protein {p.protein_goal} g.")
+    return system, history
+
+
+@app.post("/api/ai/chat")
+async def ai_chat(body: Chat):
+    p = profile()
+    today = datetime.now(ZoneInfo(p.timezone)).date()
+    system, history = await asyncio.to_thread(chat_system, p, today)
     messages = [{"role": "system", "content": system}, *history, {"role": "user", "content": body.message}]
     cost, tokens, model, logged, reply = 0.0, 0, p.ai_model, [], ""
     for _ in range(4):
@@ -536,14 +553,15 @@ class InsightRequest(Model):
 async def ai_insight(body: InsightRequest):
     p = profile()
     on = (body.day or datetime.now(ZoneInfo(p.timezone)).date()).isoformat()
-    rings, bio, _ = physiology(p, on)
+    cache = db.get("ai_insights:" + on) or {}
+    old = cache.get(body.kind)
+    if old and time.time() - old.get("ts", 0) < 1800:  # at most one new card per 30 minutes; checked before the 3 s of physiology
+        return old
+    rings, bio, _ = await asyncio.to_thread(physiology, p, on)
     data = {"day": on, "rings": compact_rings(rings), "biological_age": compact_bio(bio) if body.kind in ("biology", "home") else None}
     signature = hashlib.sha256(json.dumps([data["rings"].get(k) for k in ("strain", "recovery", "sleep_score", "sessions", "energy")]
                                           + [data.get("biological_age"), body.kind], sort_keys=True, default=str).encode()).hexdigest()[:16]
-    cache = db.get("ai_insights:" + on) or {}
-    old = cache.get(body.kind)
-    # Regenerate only when the inputs changed and at most every 30 minutes per card.
-    if old and (old.get("signature") == signature or time.time() - old.get("ts", 0) < 1800):
+    if old and old.get("signature") == signature:  # inputs unchanged: keep the card
         return old
     system = ("You write the short insight card of a personal health app (calm, specific, like a coach). Return strict JSON "
               '{"emoji": one emoji, "title": max 7 words, "text": 2-3 sentences, max 330 characters}. Use the exact numbers from the data; '

@@ -50,14 +50,35 @@ def test_more_than_two_drinks_is_not_on_target():
     assert r["status"] == "mid" and r["progress"] == 0.5
 
 
-def test_nutrition_and_steps_need_enough_days_and_use_sex_for_fiber():
+def test_nutrition_and_steps_need_enough_days_and_use_the_goals_from_settings():
     entries = [entry("meal", day(i), {"calories": 600, "protein": 160, "fiber": 20}) for i in range(4)]
     entries += [entry("vitals", day(i), {"steps": 8000}) for i in range(3)] + [entry("vitals", day(10), {"weight": 70})]
-    r = items(build(entries, sex="female"))
+    r = items(build(entries, fiber_goal=25, protein_goal=150))
     assert r["steps"]["status"] == "ok"
     assert r["fiber"]["target"] == "25 g" and r["fiber"]["progress"] == 0.8
-    assert r["protein"]["target"] == "154 g" and r["protein"]["status"] == "ok"
+    assert r["protein"]["target"] == "150 g" and r["protein"]["status"] == "ok"
+    assert "154 g" in r["protein"]["note"]  # the book number (1 g per pound) is a note, not a second target
     assert items(build(entries[:2]))["fiber"]["status"] == "none"  # two days are not a week
+
+
+def test_google_activity_names_are_classified():
+    names = [("strength_training", 60), ("strength_training", 50), ("walking", 40), ("power_walking", 30), ("walking", 45),
+             ("soccer", 90), ("running", 12), ("yoga", 30)]
+    entries = [entry("workout", day(i), {"activity": a, "minutes": m}, source="google") for i, (a, m) in enumerate(names)]
+    r = items(build(entries))
+    assert r["resistance"]["value"] == "2 sessions"
+    assert r["cardio"]["value"] == "2 sessions"  # soccer and the short run; walks and yoga are not cardio
+    assert r["cardio"]["note"].startswith("Long 1 · medium 0 · brief 1")
+
+
+def test_averages_skip_today_while_it_is_not_over():
+    entries = [entry("meal", day(i), {"calories": 600, "protein": 150, "fiber": 30}) for i in range(1, 5)]
+    entries += [entry("meal", day(0), {"calories": 200, "protein": 20, "fiber": 2}), entry("vitals", day(0), {"steps": 800})]
+    entries += [entry("vitals", day(i), {"steps": 9000}) for i in range(1, 4)]
+    live = protocols.weekly(daily(entries), entries, Profile(timezone="UTC"), ON, today=ON)
+    past = protocols.weekly(daily(entries), entries, Profile(timezone="UTC"), ON, today="2026-12-09")  # looking at a finished day
+    assert items(live)["protein"]["value"] == "150 g" and items(live)["steps"]["value"] == "9\u00a0000"
+    assert items(past)["protein"]["value"] != "150 g" and items(past)["steps"]["value"] != "9\u00a0000"
 
 
 def test_bedtime_regularity_and_sleep_hours():
@@ -73,3 +94,14 @@ def test_state_includes_the_scorecard(logged):
     p = logged.get("/api/state").json()["protocols"]
     assert [g["id"] for g in p["groups"]] == ["sleep", "light", "exercise", "stress", "nutrition"]
     assert p["to"] and p["judged"] == 0
+
+
+def test_one_rule_for_alcohol_everywhere():
+    from backend.models import drank, drinks
+    assert (drinks({"alcohol_drinks": 3, "alcohol": False}), drank({"alcohol_drinks": 3, "alcohol": False})) == (3, True)
+    assert (drinks({"alcohol": False}), drank({"alcohol": False})) == (0, False)
+    assert (drinks({"alcohol": True}), drank({"alcohol": True})) == (None, True)
+    assert (drinks({}), drank({})) == (None, None)
+    # the scorecard counts the 3 drinks even though the yes/no flag says no
+    entries = [entry("journal", day(0), {"alcohol": False, "alcohol_drinks": 3})]
+    assert items(build(entries))["alcohol"]["value"] == "3 drinks"

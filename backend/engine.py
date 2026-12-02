@@ -10,6 +10,7 @@ from datetime import date, datetime, timedelta
 from zoneinfo import ZoneInfo
 
 from .age import chronological_age
+from .models import drank
 
 # Calibration: 100·(1−e^(−TRIMP/210)) maps a 10 h day with 80 min of hard football (Edwards TRIMP ≈ 600) to ~94 %.
 STRAIN_K = 210.0
@@ -64,11 +65,27 @@ def mean(values):
     return statistics.mean(values) if values else None
 
 
+_STRESS = {"key": None, "days": {}}
+
+
+def cached_stress(key, day, build):
+    """Finished days never change until the data does, so keep their stress curve between requests.
+
+    `key` names the exact inputs (data revision, day viewed, profile); a new key drops everything."""
+    if _STRESS["key"] != key:
+        _STRESS["key"], _STRESS["days"] = key, {}
+    days = _STRESS["days"]
+    if day not in days:
+        days[day] = build()
+    return days[day]
+
+
 class Engine:
     """Computes per-day physiology from daily records and minute heart rate / steps."""
 
-    def __init__(self, days, entries, profile, on, hr=None, steps=None, measurements=None):
+    def __init__(self, days, entries, profile, on, hr=None, steps=None, measurements=None, cache_key=None):
         self.days, self.entries, self.p, self.on = days, entries, profile, on
+        self.cache_key = cache_key
         self.tz = ZoneInfo(profile.timezone)
         self.hr, self.steps = hr or {}, steps or {}
         self.measurements = measurements or []
@@ -375,6 +392,8 @@ class Engine:
             level = lambda v: "High" if v > 60 else "Medium" if v >= 30 else "Low"
             return {"high": round(max(values)), "low": round(min(values)), "average": round(avg), "current": round(current),
                     "level": level(current), "average_level": level(avg), "active_minutes": len(active), "active_average": round(statistics.mean(active)) if active else None, "updated": self.clock(last), "series": series, "rest_hr": round(rest, 1)}
+        if self.cache_key and day <= self.shift(self.on, -2):  # yesterday still depends on today's sleep window
+            return self.memo(("stress", day), lambda: cached_stress(self.cache_key, day, build))
         return self.memo(("stress", day), build)
 
     def energy(self, day):
@@ -649,10 +668,8 @@ def journal_insights(e, entries, on):
         for key, value in (data.get("habits") or {}).items():
             if value is not None:
                 tags.setdefault(key, {})[day] = bool(value)
-        if data.get("alcohol_drinks") is not None:
-            tags.setdefault("alcohol", {})[day] = data["alcohol_drinks"] > 0
-        elif "alcohol" in data:
-            tags.setdefault("alcohol", {})[day] = bool(data["alcohol"])
+        if drank(data) is not None:
+            tags.setdefault("alcohol", {})[day] = drank(data)
         if data.get("caffeine") is not None:
             tags.setdefault("caffeine", {})[day] = data["caffeine"] > 0
     out = []

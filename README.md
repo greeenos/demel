@@ -68,6 +68,9 @@ Commercial health apps keep your data on their servers and hide how their scores
 - Every reply shows its **cost in USD** in the corner of the bubble, plus the total for the conversation.
 - Works with any OpenRouter model. The recommended default is `anthropic/claude-haiku-5.5`: cheap, fast, reliable at tool calls and able to read food photos.
 
+**Protocols**
+- A weekly scorecard against the targets of Andrew Huberman's *Protocols* (2026): sleep, light, exercise, stress and nutrition. It is computed from what you already log (journal habits, workouts, meals, sleep, steps) and only shows when you open it; it never notifies you.
+
 **Everything else**
 - Google Health OAuth with token refresh, pagination, manual sync of up to 90 days and an automatic hourly sync. The last successful sync time is always visible.
 - Installable PWA: the app shell is precached on the first visit, an offline read-only copy of your data is opt-in, and a new deploy updates the app by itself.
@@ -201,7 +204,7 @@ The JSON export (Settings → Your data) restores health entries by ID; profile,
 npm run build                # type check + production build
 ```
 
-GitHub Actions runs the same pytest suite and build on every push (`.github/workflows/ci.yml`).
+GitHub Actions runs the same pytest suite, the build and a browser smoke test (`scripts/ui_smoke.sh`: login, Protocols, profile autosave, service worker) on every push (`.github/workflows/ci.yml`).
 
 The browser checks in `scripts/` also need Playwright (`pip install playwright`) and an isolated test backend. They create test records, so never point them at your real database:
 
@@ -228,15 +231,18 @@ backend/
   google_data.py    lossless daily archive for 42 data types
   coach_tools.py    tools the AI coach may call to log entries
   scheduler.py      background loop: daily backup and hourly Google sync
+  protocols.py      weekly scorecard against the book's targets
   db.py             SQLite helpers, encrypted secrets, backups
 frontend/
   main.ts           state, actions, forms, motion system
+  profile.ts        profile autosave (only changed fields are sent)
+  constants.ts      field limits, route titles, built-in food list
   views.ts          screens
   screens.ts        Home, ring details, Journal, Fitness, Biology
   orb.ts            recovery orb (WebGL shader)
   eyes.ts           ask-bar avatar eyes
   demo.ts           synthetic demo data
-  sw.js             service worker (bundled by vite-plugin-pwa)
+  sw.js             service worker (vite.config.js injects the list of built files)
   insights.ts       Google data and long-term health views
   ui.ts             components, charts, wordmark
   icons.ts          generated Streamline duo icons
