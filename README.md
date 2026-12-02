@@ -158,6 +158,18 @@ Put HTTPS in front of it. With Tailscale this is one command:
 tailscale serve --bg --https=10456 http://127.0.0.1:8198
 ```
 
+### Backups off the server
+
+The app writes a consistent SQLite backup every day and keeps 14, but they live in `./data/backups`, on the same disk as the database. `scripts/pull_backups.sh` copies them to another computer over ssh (they are streamed out of the container, because the folder belongs to the container user) and checks that the newest copy is intact. To run it every 6 hours and at login on a Mac:
+
+```sh
+mkdir -p ~/.local/bin ~/Library/Logs && cp scripts/pull_backups.sh ~/.local/bin/demel-pull-backups.sh
+sed "s|__HOME__|$HOME|g" scripts/com.demel.pull-backups.plist > ~/Library/LaunchAgents/com.demel.pull-backups.plist
+launchctl bootstrap gui/$(id -u) ~/Library/LaunchAgents/com.demel.pull-backups.plist
+```
+
+Copies go to `~/Backups/demel` (override with `DEMEL_BACKUP_DIR`, ssh name with `DEMEL_SSH_HOST`); the log is `~/Library/Logs/demel-pull-backups.log`.
+
 Set `APP_URL` in `.env` to the exact public origin (scheme, host and port). It is used for the CSRF origin check, the OAuth redirect URI and the secure cookie flag.
 
 ## Connect Fitbit / Google Health
@@ -250,7 +262,7 @@ frontend/
 public/             logo, icons, PWA manifest
 docs/               design system and scientific method
 tests/              pytest suite
-scripts/            browser checks, screenshots, icon export
+scripts/            browser checks and smoke test, screenshots, icon export, backup pull
 .github/workflows/  CI (tests + build)
 ```
 
