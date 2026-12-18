@@ -42,8 +42,6 @@ with sync_playwright() as p:
     page.locator('dialog [name=fat]').fill('18')
     page.locator('dialog button[type=submit]').click()
     expect(page.locator('.entry-text').filter(has_text='Test lunch').first).to_be_visible()
-    page.locator('[data-action="water:250"]').click()
-    expect(page.locator('.water-visual strong')).to_contain_text('l')
     page.locator('.bottom-nav [data-action="nav:health"]').click()
     page.locator('[data-action="add:vitals"]').click()
     page.locator('dialog [name=hrv]').fill('55')

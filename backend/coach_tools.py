@@ -9,15 +9,12 @@ from datetime import date, timedelta
 
 from pydantic import ValidationError
 
-from . import db, hydration
+from . import db
 from .models import Entry
 
 DAY = {"type": "string", "description": "Date YYYY-MM-DD. Omit for today."}
 
 TOOLS = [
-    {"type": "function", "function": {
-        "name": "log_water", "description": "Log water (or an unsweetened drink) the user drank.",
-        "parameters": {"type": "object", "properties": {"ml": {"type": "integer", "minimum": 1, "maximum": 3000}, "day": DAY}, "required": ["ml"]}}},
     {"type": "function", "function": {
         "name": "log_meal", "description": "Log food the user ate. Estimate nutrition for the WHOLE portion.",
         "parameters": {"type": "object", "properties": {
@@ -51,16 +48,15 @@ TOOLS = [
             "temperature": {"type": "number"}, "steps": {"type": "integer"}, "day": DAY}}}},
 ]
 
-KINDS = {"log_water": "water", "log_meal": "meal", "log_workout": "workout", "log_journal": "journal", "log_vitals": "vitals"}
+KINDS = {"log_meal": "meal", "log_workout": "workout", "log_journal": "journal", "log_vitals": "vitals"}
 
 
 def _num(v, digits=1):
-    return f"{v:.{digits}f}".rstrip("0").rstrip(".")
+    text = f"{v:.{digits}f}"
+    return text.rstrip("0").rstrip(".") if "." in text else text  # "300" must not lose its zeros
 
 
 def label(kind, d):
-    if kind == "water":
-        return f"Water {d['ml']} ml"
     if kind == "meal":
         return f"{d['name']} · {_num(d['calories'], 0)} kcal"
     if kind == "workout":
@@ -98,8 +94,6 @@ def run(call, today: date, profile):
                 data = {**json.loads(row["data"]), **data}
         entry = Entry(kind=kind, day=day, data=data, id=entry_id)
         saved = db.save(entry)
-        if kind == "water":
-            hydration.postpone(profile, "skip")
         logged = {"kind": kind, "id": saved, "day": day.isoformat(), "label": label(kind, entry.data)}
         return {"ok": True, "saved": logged}
     except (ValidationError, ValueError, TypeError, json.JSONDecodeError) as exc:

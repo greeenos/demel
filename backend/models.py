@@ -9,6 +9,24 @@ class Model(BaseModel):
     model_config = ConfigDict(extra="forbid", allow_inf_nan=False)
 
 
+REMOVED_SETTINGS = {"water_goal", "notify_enabled", "morning_time", "evening_time", "water_reminders", "workout_reminders"}
+
+
+def drinks(journal):
+    """Drinks in a journal record: the count if given, 0 if marked dry, None if drank (amount unknown) or nothing logged."""
+    if journal.get("alcohol_drinks") is not None:
+        return journal["alcohol_drinks"]
+    return 0 if journal.get("alcohol") is False else None
+
+
+def drank(journal):
+    """True or False when the record says anything about alcohol, None when it says nothing."""
+    n = drinks(journal)
+    if n is not None:
+        return n > 0
+    return True if journal.get("alcohol") else None
+
+
 class Profile(Model):
     name: str = Field(default="", max_length=80)
     birthdate: date | None = None
@@ -21,20 +39,21 @@ class Profile(Model):
     fiber_goal: int = Field(default=30, ge=10, le=80)
     carb_goal: int = Field(default=250, ge=0, le=1000)
     fat_goal: int = Field(default=75, ge=10, le=400)
-    water_goal: int = Field(default=2500, ge=250, le=8000)
     steps_goal: int = Field(default=8000, ge=500, le=60000)
     theme: Literal["system", "light", "dark"] = "dark"
     ai_model: str = Field(default="", max_length=150, pattern=r"^[a-zA-Z0-9_/:.~-]*$")
     ai_consent: bool = False
     offline_cache: bool = False
-    notify_enabled: bool = False
-    morning_time: str = Field(default="08:00", pattern=r"^(?:[01]\d|2[0-3]):[0-5]\d$")
-    evening_time: str = Field(default="21:00", pattern=r"^(?:[01]\d|2[0-3]):[0-5]\d$")
-    water_reminders: bool = False
-    workout_reminders: bool = False
+    bedtime_reminder: bool = False
     smoking: Literal["unknown", "never", "former", "current"] = "unknown"
     cigarettes_per_day: int | None = Field(default=None, ge=1, le=100)
     quit_year: int | None = Field(default=None, ge=1940, le=2100)
+
+    @model_validator(mode="before")
+    @classmethod
+    def drop_removed_settings(cls, v):
+        # Water tracking and the old notifications were removed; saved profiles and offline snapshots still carry their keys.
+        return {k: x for k, x in v.items() if k not in REMOVED_SETTINGS} if isinstance(v, dict) else v
 
     @field_validator("timezone")
     @classmethod
@@ -157,10 +176,6 @@ class Journal(Model):
         return v
 
 
-class Water(Model):
-    ml: int = Field(gt=0, le=3000)
-
-
 class NutritionDay(Model):
     complete: bool = False
 
@@ -199,7 +214,7 @@ class Exercise(Model):
 
 
 SCHEMAS = {"exercise": Exercise,"meal": Meal, "food": Meal, "workout": Workout, "plan": Plan, "vitals": Vitals,
-           "sleep": Sleep, "journal": Journal, "water": Water, "lab": Lab, "clock": ClockReport,
+           "sleep": Sleep, "journal": Journal, "lab": Lab, "clock": ClockReport,
            "nutrition_day": NutritionDay}
 
 

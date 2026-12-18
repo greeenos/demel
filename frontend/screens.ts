@@ -2,7 +2,7 @@
 // Numbers come from backend/engine.py and backend/bioage.py; this file only draws them.
 import { orbView } from './orb';
 import { type Obj, esc, fmt, icon, button, empty } from './ui';
-import { hydrationView, workoutsView, ageView } from './views';
+import { workoutsView, ageView } from './views';
 
 export type Ring = 'strain' | 'recovery' | 'sleep';
 const RING: Record<Ring, { label: string; word: string; icon: string; c1: string; c2: string }> = {
@@ -122,8 +122,7 @@ export function homeView(s: Obj, day: string): string {
  ${sectionHead('Nutrition')}${nutritionCard(s)}
  ${sectionHead('Health Monitor')}<div class="monitor-grid">${(r.monitor || []).map(monitorTile).join('')}</div>
  ${stepsCard(s)}
- ${sectionHead('Timeline', `${(r.sessions || []).length + (r.sleep ? 1 : 0)} events`)}${timeline(s)}
- ${hydrationView(s, day)}`;
+ ${sectionHead('Timeline', `${(r.sessions || []).length + (r.sleep ? 1 : 0)} events`)}${timeline(s)}`;
 }
 
 /* ---------- Ring detail pages ---------- */
@@ -180,6 +179,14 @@ export function ringDetail(s: Obj, k: Ring, day: string): string {
 export const JOURNAL_DAY: [string, string, string][] = [['added_sugar', 'Added sugar', '🍬'], ['keto', 'Keto diet', '🥑'], ['low_carbs', 'Low carbs', '🥖'], ['sunlight', 'Morning sunlight', '🌅'], ['stretching', 'Stretching', '🧘'], ['sauna', 'Sauna', '🧖'], ['cold_exposure', 'Cold exposure', '🧊']];
 export const JOURNAL_NIGHT: [string, string, string][] = [['device_in_bed', 'Device in bed', '📱'], ['late_meal', 'Late meal', '🍽️'], ['late_caffeine', 'Late caffeine', '☕'], ['read_in_bed', 'Read in bed', '📖'], ['meditation', 'Meditation', '🧠']];
 const tri = (key: string, value: boolean | null | undefined) => `<div class="tri" role="group" aria-label="${esc(key)}">${[['no', 'close', value === false], ['unset', 'minus', value == null], ['yes', 'check', value === true]].map(([v, ic, on]) => `<button class="${on ? 'on ' + v : ''}" data-action="habit:${key}:${v}" aria-pressed="${!!on}" aria-label="${v}">${ic === 'minus' ? '–' : icon(String(ic))}</button>`).join('')}</div>`;
+/** Tonight's recommended bedtime and, once the sleep has synced, when you actually went to bed. */
+function bedRow(b: Obj | undefined): string {
+ if (!b?.target && !b?.actual) return '';
+ const min = (t: string) => Number(t.slice(0, 2)) * 60 + Number(t.slice(3)), late = b.target && b.actual ? (min(b.actual) - min(b.target) + 2160) % 1440 - 720 : null;
+ const value = `${b.target ? 'Target ' + esc(b.target) : ''}${b.target && b.actual ? ' · ' : ''}${b.actual ? 'in bed ' + esc(b.actual) : ''}${late != null ? (late <= 30 ? ' ✓' : ` · ${late} min late`) : ''}`;
+ return `<div class="b-card j-row"><span class="j-emoji">🛏️</span><strong>Bedtime</strong><span class="j-value">${value}</span></div>`;
+}
+
 export function journalView(s: Obj, day: string): string {
  const j = s.entries.filter((e: Obj) => e.kind === 'journal' && e.day === day).at(-1)?.data || {};
  const habits = j.habits || {}, d = new Date(day + 'T12:00:00'), monday = new Date(d); monday.setDate(d.getDate() - ((d.getDay() + 6) % 7));
@@ -197,9 +204,9 @@ export function journalView(s: Obj, day: string): string {
  ${numRow('journal-num:alcohol_drinks', 'Alcohol', '🍷', j.alcohol_drinks != null ? `${j.alcohol_drinks} drinks` : '– drinks')}
  ${numRow('journal-num:caffeine', 'Caffeine', '☕', j.caffeine ? `${j.caffeine} mg` : '– mg')}
  ${numRow('journal-mood', 'Daily mood', moods[(j.mood || 3) - 1], j.mood ? `${j.mood}/5` : '–')}
- ${numRow('nav:today', 'Hydration', '💧', `${fmt(s.today.water || 0)} ml`)}
  ${JOURNAL_DAY.slice(1).map(([k, l, e]) => row(k, l, e)).join('')}
  <h3 class="j-group">Nighttime</h3>
+ ${bedRow(s.rings?.bedtime_night)}
  ${JOURNAL_NIGHT.map(([k, l, e]) => row(k, l, e)).join('')}
  <h3 class="j-group">Health</h3>
  ${row('illness', 'Feeling ill', '🤒')}
@@ -291,8 +298,17 @@ export function sessionModal(s: Obj, id: string): string {
  const zones = x.zones ? `<div class="b-card list">${x.zones.map((m: number, i: number) => `<div class="driver"><span>Zone ${i}</span><div class="mini-bar"><i style="width:${Math.min(100, 100 * m / Math.max(1, x.minutes))}%"></i></div><strong>${m}<small>min</small></strong></div>`).reverse().join('')}</div>` : '';
  return `<div class="tile-row">${tile('Duration', 'clock', hm(x.minutes))}${tile('Strain', 'gauge', x.strain != null ? String(x.strain) : '—', '%')}${tile('Avg HR', 'heart', fmt(x.avg_hr), 'bpm')}${tile('Energy', 'flash', fmt(x.kcal), 'kcal')}</div>${x.hrr != null ? `<p>Heart-rate recovery: <b>${x.hrr} bpm</b> in 2 minutes${x.detected ? ' (estimated from minute data)' : ''}.</p>` : ''}${zones}${x.detected ? `<p class="card-note">Detected from heart rate (≥60 % HRmax for 10+ minutes). Energy via the Keytel equation.</p>${button('Log as workout', 'add:workout', 'secondary', 'plus')}` : ''}`;
 }
+const PROTO_DAY = (d: string) => new Date(d + 'T12:00:00').toLocaleDateString('en-GB', { day: 'numeric', month: 'short' });
+/** Weekly scorecard against the targets of Huberman's Protocols (computed on the server from what is logged). */
+export function protocolsView(s: Obj): string {
+ const p = s.protocols; if (!p) return '';
+ const row = (i: Obj) => `<div class="proto-row" data-status="${esc(i.status)}"><span class="proto-dot" aria-hidden="true"></span><div class="proto-main"><b>${esc(i.title)}</b><small>${esc(i.ref)}</small></div><div class="proto-val">${i.status === 'none' ? '<span class="muted">No data yet</span>' : `<strong>${esc(i.value)}</strong>`}<small>${esc(i.target)}</small></div>${i.progress == null ? '' : `<div class="mini-bar" role="progressbar" aria-label="${esc(i.title)}" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${Math.round(i.progress * 100)}"><i style="width:${Math.round(i.progress * 100)}%"></i></div>`}${i.note ? `<p class="proto-note">${esc(i.note)}</p>` : ''}</div>`;
+ const groups = p.groups.map((g: Obj) => `${sectionHead(g.title)}<div class="b-card list proto-card">${g.items.map(row).join('')}</div>`).join('');
+ return `<div class="b-card proto-summary"><span class="b-label">${icon('flask')}${PROTO_DAY(p.from)} – ${PROTO_DAY(p.to)}</span><strong class="b-value">${p.met}<small> of ${p.judged} on target</small></strong><p class="muted">Targets from Andrew Huberman’s <i>Protocols</i> (2026), judged from what you have logged. Nothing here is sent to you; it only shows when you open it. Guidance, not medical advice.</p></div>${groups}`;
+}
+
 export function addMenu(): string {
- const items: [string, string, string][] = [['water:250', 'drop', 'Glass of water'], ['add:meal', 'food', 'Meal'], ['food-ai', 'camera', 'Meal with AI'], ['add:workout', 'workout', 'Workout'], ['add:sleep', 'moon', 'Sleep'], ['add:vitals', 'pulse', 'Measurements'], ['add:lab', 'flask', 'Blood test'], ['add:journal', 'book', 'Journal note']];
+ const items: [string, string, string][] = [['add:meal', 'food', 'Meal'], ['food-ai', 'camera', 'Meal with AI'], ['add:workout', 'workout', 'Workout'], ['add:sleep', 'moon', 'Sleep'], ['add:vitals', 'pulse', 'Measurements'], ['add:lab', 'flask', 'Blood test'], ['add:journal', 'book', 'Journal note']];
  return `<div class="add-grid">${items.map(([a, ic, l]) => `<button class="b-card add-item" data-action="${a}">${icon(ic)}<span>${esc(l)}</span></button>`).join('')}</div>`;
 }
 export function askBar(): string {

@@ -3,12 +3,14 @@ import math
 import statistics
 from datetime import date, timedelta
 
+from .models import drank
+
 
 def daily(entries):
     days = {}
     # Google first; a manual daily record explicitly overrides its non-null fields.
     for e in sorted(entries, key=lambda e: (e["source"] == "manual", e.get("updated", ""))):
-        day = days.setdefault(e["day"], {"day": e["day"], "water": 0, "calories": 0, "protein": 0,
+        day = days.setdefault(e["day"], {"day": e["day"], "calories": 0, "protein": 0,
                                         "carbs": 0, "fat": 0, "fiber": 0, "workout_minutes": 0, "load": 0})
         d, kind = e["data"], e["kind"]
         if kind == "vitals":
@@ -20,8 +22,6 @@ def daily(entries):
         elif kind == "meal":
             for key in ("calories", "protein", "carbs", "fat", "fiber"):
                 day[key] += d.get(key, 0)
-        elif kind == "water":
-            day["water"] += d["ml"]
         elif kind == "workout":
             day["workout_minutes"] += d["minutes"]
             if d.get("rpe") is not None:
@@ -36,7 +36,7 @@ def clamp(v):
 
 
 def dashboard(entries, profile, on, hr=None, steps=None, measurements=None):
-    """Rings for one day. Minute heart rate/steps are optional (tests and notifications may omit them)."""
+    """Rings for one day. Minute heart rate/steps are optional (tests may omit them)."""
     from .engine import compute
     days = daily(entries)
     current = days.get(on, {"day": on})
@@ -63,7 +63,7 @@ def dashboard(entries, profile, on, hr=None, steps=None, measurements=None):
             previous = (date.fromisoformat(key) - timedelta(days=1)).isoformat()
             journal = days.get(previous, {}).get("journal")
             if journal and d.get("sleep"):
-                groups[journal.get(tag, False)].append(d["sleep"]["minutes"] / 60)
+                groups[bool(drank(journal)) if tag == "alcohol" else journal.get(tag, False)].append(d["sleep"]["minutes"] / 60)
         if min(map(len, groups.values())) >= 3 and sum(map(len, groups.values())) >= 10:
             correlations.append({"label": label, "difference_hours": round(statistics.mean(groups[True]) - statistics.mean(groups[False]), 2),
                                  "with": len(groups[True]), "without": len(groups[False]), "note": "A pattern in your records, not proof of cause."})

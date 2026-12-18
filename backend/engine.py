@@ -9,7 +9,9 @@ import statistics
 from datetime import date, datetime, timedelta
 from zoneinfo import ZoneInfo
 
+from . import bedtime
 from .age import chronological_age
+from .models import drank
 
 # Calibration: 100·(1−e^(−TRIMP/210)) maps a 10 h day with 80 min of hard football (Edwards TRIMP ≈ 600) to ~94 %.
 STRAIN_K = 210.0
@@ -64,11 +66,27 @@ def mean(values):
     return statistics.mean(values) if values else None
 
 
+_STRESS = {"key": None, "days": {}}
+
+
+def cached_stress(key, day, build):
+    """Finished days never change until the data does, so keep their stress curve between requests.
+
+    `key` names the exact inputs (data revision, day viewed, profile); a new key drops everything."""
+    if _STRESS["key"] != key:
+        _STRESS["key"], _STRESS["days"] = key, {}
+    days = _STRESS["days"]
+    if day not in days:
+        days[day] = build()
+    return days[day]
+
+
 class Engine:
     """Computes per-day physiology from daily records and minute heart rate / steps."""
 
-    def __init__(self, days, entries, profile, on, hr=None, steps=None, measurements=None):
+    def __init__(self, days, entries, profile, on, hr=None, steps=None, measurements=None, cache_key=None):
         self.days, self.entries, self.p, self.on = days, entries, profile, on
+        self.cache_key = cache_key
         self.tz = ZoneInfo(profile.timezone)
         self.hr, self.steps = hr or {}, steps or {}
         self.measurements = measurements or []
@@ -375,6 +393,8 @@ class Engine:
             level = lambda v: "High" if v > 60 else "Medium" if v >= 30 else "Low"
             return {"high": round(max(values)), "low": round(min(values)), "average": round(avg), "current": round(current),
                     "level": level(current), "average_level": level(avg), "active_minutes": len(active), "active_average": round(statistics.mean(active)) if active else None, "updated": self.clock(last), "series": series, "rest_hr": round(rest, 1)}
+        if self.cache_key and day <= self.shift(self.on, -2):  # yesterday still depends on today's sleep window
+            return self.memo(("stress", day), lambda: cached_stress(self.cache_key, day, build))
         return self.memo(("stress", day), build)
 
     def energy(self, day):
@@ -636,25 +656,28 @@ def monitor(e, on):
     return out
 
 
-HABITS = {"added_sugar": "Added sugar", "keto": "Keto diet", "low_carbs": "Low carbs", "late_meal": "Late meal",
+HABITS = {"bed_on_time": "In bed on time", "added_sugar": "Added sugar", "keto": "Keto diet", "low_carbs": "Low carbs", "late_meal": "Late meal",
           "device_in_bed": "Device in bed", "read_in_bed": "Read in bed", "late_caffeine": "Late caffeine",
           "meditation": "Meditation", "sauna": "Sauna", "cold_exposure": "Cold exposure", "stretching": "Stretching", "sunlight": "Morning sunlight"}
 
 
-def journal_insights(e, entries, on):
-    """Next-morning Recovery and Sleep with vs without each journal habit over the last 90 days."""
+def journal_insights(e, entries, on, bedtimes=None):
+    """Next-morning Recovery and Sleep with vs without each journal habit over the last 90 days.
+    `bedtimes` (day -> {"target"}) adds "In bed on time": that night's real bedtime vs the recommended one."""
     journals = {x["day"]: x["data"] for x in entries if x["kind"] == "journal" and x["day"] <= on}
     tags = {}
     for day, data in journals.items():
         for key, value in (data.get("habits") or {}).items():
             if value is not None:
                 tags.setdefault(key, {})[day] = bool(value)
-        if data.get("alcohol_drinks") is not None:
-            tags.setdefault("alcohol", {})[day] = data["alcohol_drinks"] > 0
-        elif "alcohol" in data:
-            tags.setdefault("alcohol", {})[day] = bool(data["alcohol"])
+        if drank(data) is not None:
+            tags.setdefault("alcohol", {})[day] = drank(data)
         if data.get("caffeine") is not None:
             tags.setdefault("caffeine", {})[day] = data["caffeine"] > 0
+    for day, item in (bedtimes or {}).items():
+        flag = bedtime.on_time(item.get("target"), bedtime.actual(e.sleep(e.shift(day, 1)), e.p.timezone)) if day < on else None
+        if flag is not None:
+            tags.setdefault("bed_on_time", {})[day] = flag
     out = []
     for key, marks in tags.items():
         groups = {True: [], False: []}

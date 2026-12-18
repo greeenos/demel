@@ -12,10 +12,10 @@ os.environ.setdefault("APP_URL", "http://testserver")
 
 @pytest.fixture
 def client(tmp_path, monkeypatch):
-    from backend import db, main, notifications
+    from backend import db, main, scheduler
     from fastapi.testclient import TestClient
     monkeypatch.setattr(db, "DATA_DIR", tmp_path)
-    monkeypatch.setattr(notifications, "tick", lambda: None)
+    monkeypatch.setattr(scheduler, "scheduler", __import__("asyncio").Event().wait)  # no background jobs in tests
     monkeypatch.setenv("APP_PASSWORD_HASH", main.password_hash("test-password-12345"))
     with TestClient(main.app) as c:
         yield c
