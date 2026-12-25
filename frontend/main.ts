@@ -30,7 +30,9 @@ async function api(path:string,method='GET',body?:unknown):Promise<any>{
  if(!r.ok){let message=data.detail;if(Array.isArray(message))message=message.map((e:Obj)=>`${e.loc?.slice(1).join('.')}: ${e.msg}`).join('; ');throw new Error(message||'Request failed.');}return data;
 }
 async function load(){
- state=await api('/state?day='+selectedDay);offline=false;
+ const rev=journalRev,fresh=await api('/state?day='+selectedDay);
+ if(journalPending||rev!==journalRev)return; // older than a journal tap; saveJournal loads again after its last save
+ state=fresh;offline=false;
  if(state!.profile.offline_cache)localStorage.setItem('demel-snapshot',JSON.stringify(state));else localStorage.removeItem('demel-snapshot');
  render();
 }
@@ -61,10 +63,20 @@ function fetchInsights(){
   api('/ai/insight','POST',{kind,day:selectedDay}).then(card=>{if(!state)return;state.insights={...(state.insights||{}),[kind]:card};render();}).catch(()=>{el.outerHTML=`<article class="b-card insight muted"><p>The AI insight is unavailable right now.</p></article>`;});
  });
 }
+/* A tap shows at once and is saved in order in the background: /api/state takes seconds after a change. */
+let journalRev=0,journalPending=0,journalQueue:Promise<unknown>=Promise.resolve();
 async function saveJournal(patch:Obj){
- const old=state!.entries.find((e:Obj)=>e.kind==='journal'&&e.day===selectedDay);
- const base={mood:3,energy:3,stress:3,alcohol:false,caffeine:0,meditation:0,illness:false,notes:'',habits:{},...(old?.data||{})};
- await api('/entries','POST',{kind:'journal',day:selectedDay,data:{...base,...patch},...(old?{id:old.id}:{})});await load();
+ const day=selectedDay,entries=state!.entries as Obj[];
+ let entry=entries.find(e=>e.kind==='journal'&&e.day===day);
+ if(!entry)entries.push(entry={id:'manual-journal-'+day,kind:'journal',day,source:'manual',data:null,saved:null});
+ else if(!('saved' in entry))entry.saved=entry.data;
+ const e=entry,data={mood:3,energy:3,stress:3,alcohol:false,caffeine:0,meditation:0,illness:false,notes:'',habits:{},...e.data,...patch};
+ e.data=data;journalRev++;journalPending++;render();
+ const save=journalQueue.then(()=>api('/entries','POST',{kind:'journal',day,data,id:e.id}));
+ journalQueue=save.catch(()=>{});
+ try{await save;e.saved=data;}
+ catch(err){e.data=e.saved;if(!e.saved&&state)state.entries=state.entries.filter((x:Obj)=>x!==e);render();throw err;}
+ finally{if(!--journalPending)load().catch(()=>{});}
 }
 /* ---------- Motion ---------- */
 function pill(sel:string){
@@ -162,7 +174,7 @@ async function action(value:string,target?:HTMLElement){
  if(value.startsWith('session:')){const x=(state!.rings?.sessions||[]).find((v:Obj)=>v.id===value.slice(8));if(x)modal(x.name,sessionModal(state!,x.id));return;}
  if(value.startsWith('insight-open:')){const kind=value.slice(13),card=state!.insights?.[kind];modal(card?`${card.emoji} ${card.title}`:'Insights',card?`<p>${esc(card.text)}</p><div class="button-row">${button('Ask a follow-up','nav:coach','secondary','spark')}</div><p class="card-note">Written by ${esc(card.model||'AI')} from today's numbers. Not medical advice.</p>`:`<p class="muted">The insight is still being written, or AI is not set up in settings.</p>`);return;}
  if(value.startsWith('goto-day:')){selectedDay=value.slice(9);enter='up';if(demo){state=demoState(selectedDay);render();}else await load();return;}
- if(value.startsWith('habit:')){const [,key,v]=value.split(':'),flag=v==='yes'?true:v==='no'?false:null;if(key==='illness')await saveJournal({illness:!!flag});else{const old=state!.entries.find((e:Obj)=>e.kind==='journal'&&e.day===selectedDay);await saveJournal({habits:{...(old?.data.habits||{}),[key]:flag}});}return;}
+ if(value.startsWith('habit:')){const [,key,v]=value.split(':'),flag=v==='yes'?true:v==='no'?false:null;const old=state!.entries.find((e:Obj)=>e.kind==='journal'&&e.day===selectedDay);await saveJournal({habits:{...(old?.data.habits||{}),[key]:flag},...(key==='illness'?{illness:!!flag}:{})});return;}
  if(value.startsWith('journal-num:')){const key=value.slice(12),old=state!.entries.find((e:Obj)=>e.kind==='journal'&&e.day===selectedDay)?.data||{};modal(key==='caffeine'?'Caffeine':'Alcohol',`<form id="journal-num-form" data-key="${esc(key)}">${number('value',key==='caffeine'?'Caffeine (mg)':'Drinks (10 g alcohol each)',old[key]??'',`min="0" max="${key==='caffeine'?1500:60}" step="1" required`)}<div class="form-actions"><button class="btn primary" type="submit">Save</button></div><p class="form-error" role="alert"></p></form>`);return;}
  if(value==='journal-mood'){modal('Daily mood',`<div class="add-grid">${['😣 Very low','😕 Low','😐 Neutral','🙂 Good','😊 Great'].map((m,i)=>`<button class="b-card add-item" data-action="mood:${i+1}">${m}</button>`).join('')}</div>`);return;}
  if(value.startsWith('mood:')){sheet.close();await saveJournal({mood:Number(value.slice(5))});return;}

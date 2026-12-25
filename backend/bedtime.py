@@ -66,7 +66,9 @@ def send(title, body, tag="demel", url="/#today"):
         sub = json.loads(row[0])
         try:
             webpush(subscription_info=sub, data=json.dumps({"title": title, "body": body, "tag": tag, "url": url}),
-                    vapid_private_key=key, vapid_claims={"sub": contact()}, timeout=15)
+                    vapid_private_key=key, vapid_claims={"sub": contact()}, timeout=15,
+                    # The default ttl=0 drops the message when the phone is asleep; low urgency may wait for the next wake-up.
+                    ttl=LEAD * 60, headers={"Urgency": "high"})
             count += 1
         except WebPushException as exc:
             response = exc.response

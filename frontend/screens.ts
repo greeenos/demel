@@ -192,7 +192,7 @@ export function journalView(s: Obj, day: string): string {
  const habits = j.habits || {}, d = new Date(day + 'T12:00:00'), monday = new Date(d); monday.setDate(d.getDate() - ((d.getDay() + 6) % 7));
  const week = Array.from({ length: 7 }, (_, i) => { const x = new Date(monday); x.setDate(monday.getDate() + i); return new Intl.DateTimeFormat('en-CA').format(x); });
  const logged = new Set(s.entries.filter((e: Obj) => e.kind === 'journal').map((e: Obj) => e.day)), today = new Intl.DateTimeFormat('en-CA').format(new Date());
- const row = (key: string, label: string, emoji: string) => `<div class="b-card j-row"><span class="j-emoji">${emoji}</span><strong>${esc(label)}</strong>${tri(key, habits[key])}</div>`;
+ const row = (key: string, label: string, emoji: string) => `<div class="b-card j-row"><span class="j-emoji">${emoji}</span><strong>${esc(label)}</strong>${tri(key, key === 'illness' && j.illness ? true : habits[key])}</div>`;
  const numRow = (action: string, label: string, emoji: string, value: string) => `<div class="b-card j-row"><span class="j-emoji">${emoji}</span><strong>${esc(label)}</strong><span class="j-value">${value}</span><button class="square-btn" data-action="${action}" aria-label="Edit ${esc(label)}">${icon('arrow')}</button></div>`;
  const moods = ['😣', '😕', '😐', '🙂', '😊'];
  const ins = s.rings?.journal_insights?.items || [];
