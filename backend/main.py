@@ -272,10 +272,14 @@ def unsubscribe(body: dict):
 
 
 @app.post("/api/push/test")
-async def test_push():
-    if not await asyncio.to_thread(bedtime.send, "Demel is connected", "Bedtime reminders will arrive here.", "test"):
+async def test_push(count: int = Query(default=1, ge=1, le=10)):
+    sent = 0
+    for n in range(1, count + 1):  # own tag each: a repeated tag replaces the previous notification
+        title = f"Demel test {n} of {count}" if count > 1 else "Demel is connected"
+        sent += bool(await asyncio.to_thread(bedtime.send, title, "Bedtime reminders will arrive here.", f"test-{n}"))
+    if not sent:
         raise HTTPException(409, "The notification could not be sent. Enable it on this device.")
-    return {"ok": True}
+    return {"ok": True, "sent": sent}
 
 
 @app.get("/api/training/history")

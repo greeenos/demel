@@ -60,3 +60,11 @@ def test_on_time_nights_become_a_journal_pattern(logged):
     items = logged.get("/api/state").json()["rings"]["journal_insights"]["items"]
     row = next(x for x in items if x["key"] == "bed_on_time")
     assert row["label"] == "In bed on time" and row["with"] >= 3 and row["without"] >= 3
+
+
+def test_ten_test_pushes_do_not_replace_each_other(logged, monkeypatch):
+    sent = []
+    monkeypatch.setattr(bedtime, "send", lambda *a: sent.append(a) or 1)
+    assert logged.post("/api/push/test?count=10").json()["sent"] == 10
+    assert len({tag for _, _, tag in sent}) == 10
+    assert logged.post("/api/push/test?count=11").status_code == 422
