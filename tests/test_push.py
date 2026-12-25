@@ -11,6 +11,7 @@ def test_vapid_key_can_sign_real_claims_and_push_uses_key_object(logged, monkeyp
 
     def fake_webpush(**kwargs):
         assert kwargs["vapid_private_key"].sign(claims)["Authorization"].startswith("vapid ")
+        assert kwargs["ttl"] >= 600  # 0 (the library default) drops the push when the phone is asleep
         captured.append(json.loads(kwargs["data"]))
     monkeypatch.setattr(bedtime, "webpush", fake_webpush)
     sub = {"endpoint": "https://web.push.apple.com/example", "keys": {}}
