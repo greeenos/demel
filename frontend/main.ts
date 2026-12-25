@@ -1,7 +1,7 @@
 import './style.css';
 import { metricDetail } from './insights';
 import { type Obj, esc, fmt, icon, button, input, number, select, toggle, wordmark, textArea, fieldsNumeric } from './ui';
-import { nav, meals, activities, todayView, healthView, nutritionView, workoutsView, coachView, settingsView, chatMeta, profileSummary } from './views';
+import { type PushState, nav, meals, activities, todayView, healthView, nutritionView, workoutsView, coachView, settingsView, chatMeta, profileSummary } from './views';
 import { demoState } from './demo';
 import { metricLabels, labLabels, navColor, BEVEL, titleMap, foodBasics } from './constants';
 import { createProfileSaver } from './profile';
@@ -44,7 +44,7 @@ function render(){
  document.body.dataset.route=current;
  const activeNav=current==='settings'?'':current;
  document.body.toggleAttribute('data-bevel',BEVEL.includes(current));
- const content=current==='today'?homeView(state,selectedDay):current==='journal'?journalView(state,selectedDay):current==='fitness'?fitnessView(state,selectedDay):current==='biology'?biologyView(state):current==='protocols'?protocolsView(state):['strain','recovery','sleep'].includes(current)?ringDetail(state,current as Ring,selectedDay):current==='health'?healthView(state,selectedDay,healthTab):current==='nutrition'?nutritionView(state,selectedDay):current==='workouts'?workoutsView(state,selectedDay):current==='coach'?coachView(state,busy):settingsView(state);
+ const content=current==='today'?homeView(state,selectedDay):current==='journal'?journalView(state,selectedDay):current==='fitness'?fitnessView(state,selectedDay):current==='biology'?biologyView(state):current==='protocols'?protocolsView(state):['strain','recovery','sleep'].includes(current)?ringDetail(state,current as Ring,selectedDay):current==='health'?healthView(state,selectedDay,healthTab):current==='nutrition'?nutritionView(state,selectedDay):current==='workouts'?workoutsView(state,selectedDay):current==='coach'?coachView(state,busy):settingsView(state,devicePush);
  app.innerHTML=`<aside class="sidebar"><a class="brand" href="#today"><img class="brand-mark" src="/icon.svg?v=2" alt="" width="32" height="32">${wordmark}</a><nav aria-label="Main navigation">${nav.map(([k,l,i])=>`<button class="nav-item ${activeNav===k?'active':''}" style="--c:${navColor[k]}" data-action="nav:${k}">${icon(i)}<span>${l}</span></button>`).join('')}</nav><div class="sidebar-extra">${[['nutrition','Food','food'],['coach','Coach','spark']].map(([k,l,i])=>`<button class="nav-item ${activeNav===k?'active':''}" style="--c:${navColor[k]}" data-action="nav:${k}">${icon(i)}<span>${l}</span></button>`).join('')}</div><div class="sidebar-bottom">${syncStatus(state)}<button class="nav-item ${current==='settings'?'active':''}" data-action="nav:settings">${icon('settings')} Settings</button></div></aside>
  <div class="app-body">${demo?'<div class="demo-banner">Demo data · nothing is saved <button data-action="exit-demo">Leave demo</button></div>':''}${offline?'<div class="offline-banner">Offline copy · last loaded '+esc(new Date(state.server_time).toLocaleString('en-GB'))+'. Logging needs a connection.</div>':''}<header class="topbar"><a class="mobile-brand" href="#today"><img class="brand-mark" src="/icon.svg?v=2" alt="" width="32" height="32">${wordmark}</a><div class="welcome">${state.profile.name?'Hi, '+esc(state.profile.name):'Welcome to your space'} <span>${icon('sun')}</span></div><div class="top-actions">${syncStatus(state,true)}<button class="avatar" data-action="nav:settings" aria-label="Open settings">${esc((state.profile.name||'V').charAt(0).toUpperCase())}</button></div></header>
  <main><div class="page-heading"><div><h1>${title[1]}</h1><p>${title[0]}</p></div>${current!=='settings'&&current!=='coach'?`<div class="day-control"><button class="icon-btn" data-action="day:-1" aria-label="Previous day">${icon('back')}</button><label><span class="sr-only">Selected day</span><input type="date" id="day-picker" value="${selectedDay}" max="${todayStr()}"></label><button class="icon-btn" data-action="day:1" aria-label="Next day">${icon('chevron')}</button></div>`:''}</div><div class="view-content">${content}</div><footer class="page-footer"><span>${icon('shield')} Your data stays on your server. AI is only used when you ask.</span><a href="https://www.streamlinehq.com" target="_blank" rel="noopener noreferrer">Icons by Streamline · CC BY 4.0</a></footer></main></div>
@@ -204,7 +204,7 @@ async function action(value:string,target?:HTMLElement){
  if(value==='google-sync'||value==='google-history'){toast('Loading data from Google Health…');const r=await api('/google/sync','POST',{days:value==='google-history'?90:30});await load();toast(r.errors.length?`Saved ${r.saved} records; some data could not be loaded. Details are in settings.`:`Synced ${r.saved} records.`,!!r.errors.length);return;}
  if(value==='google-disconnect'){if(!confirm('Disconnect your Google account? Data already loaded stays saved.'))return;await api('/google/connection','DELETE');await load();return;}
  if(value==='enable-push'){await enablePush();return;}
- if(value==='test-push'){await api('/push/test','POST');toast('Test notification sent.');return;}
+ if(value.startsWith('test-push:')){const r=await api('/push/test?count='+value.slice(10),'POST');toast(`Sent ${r.sent} test notification${r.sent===1?'':'s'}.`);return;}
  if(value==='bedtime-off'){await api('/profile','PUT',{bedtime_reminder:false});await load();toast('Bedtime reminder off.');return;}
  if(value==='remove-ai-key'){if(!confirm('Remove the saved OpenRouter key?'))return;await api('/connections','PUT',{openrouter:''});await load();return;}
  if(value==='recommended-model'){(document.querySelector('#ai-form [name=ai_model]') as HTMLInputElement).value='anthropic/claude-haiku-5.5';toast('Model selected. Save the AI settings to confirm.');return;}
@@ -235,7 +235,7 @@ document.addEventListener('submit',async e=>{
  const checked=(k:string)=>!!form.querySelector<HTMLInputElement>(`[name="${k}"]`)?.checked;
  const error=form.querySelector('.form-error');if(error)error.textContent='';
  try{
- if(form.id==='login-form'){await api('/auth/login','POST',data);await load();}
+ if(form.id==='login-form'){await api('/auth/login','POST',data);await load();checkPush();}
  if(form.id==='entry-form'){
   const kind=form.dataset.kind!,entryId=form.dataset.id;const day=data.day;delete data.day;
   const saveFood=checked('save_food');delete data.save_food;delete data.search;
@@ -271,8 +271,37 @@ async function sendChat(message:string){if(busy||!message.trim())return;const pr
 
 function loginView(){document.body.dataset.route='login';document.documentElement.dataset.theme='dark';app.innerHTML=`<main class="login-layout"><section class="login-story"><a class="brand" href="#"><img class="brand-mark" src="/icon.svg?v=2" alt="" width="32" height="32">${wordmark}</a><div><span class="login-illustration"><img src="/icon.svg?v=2" alt=""></span><h1>Your health.<br>In your hands.</h1><p>Sleep, movement, nutrition and longevity.<br>In one private space.</p></div><span class="login-private">${icon('shield')} Stored on your own server</span></section><section class="login-panel"><div class="login-box"><span class="pill green">Your private space</span><h2>Welcome to Demel.</h2><p>Log in to your health overview.</p><form id="login-form">${input('password','Password','','type="password" autocomplete="current-password" required')}<button class="btn primary wide" type="submit">Open my overview ${icon('arrow')}</button><p class="form-error" role="alert"></p></form><div class="login-divider"><span>or look around first</span></div>${button('Explore the demo','demo','secondary wide','eye')}<p class="login-note">On iPhone, add the app to your Home Screen from the Share menu in Safari.</p></div></section></main>`;}
 
-async function enablePush(){if(demo)throw new Error('Not available in the demo.');if(!('serviceWorker' in navigator)||!('PushManager' in window))throw new Error('On iPhone, open Demel from its Home Screen icon. This browser cannot show notifications.');if(await Notification.requestPermission()!=='granted')throw new Error('Notifications are not allowed. Change it in the iPhone settings for Demel.');const registration=await navigator.serviceWorker.ready,key=state!.connections.vapid_public,bytes=Uint8Array.from(atob(key.replace(/-/g,'+').replace(/_/g,'/')),c=>c.charCodeAt(0));const old=await registration.pushManager.getSubscription();if(old){await api('/push/unsubscribe','POST',{endpoint:old.endpoint}).catch(()=>{});await old.unsubscribe().catch(()=>{});}const subscription=await registration.pushManager.subscribe({userVisibleOnly:true,applicationServerKey:bytes});await api('/push/subscribe','POST',subscription.toJSON());await api('/profile','PUT',{bedtime_reminder:true});await load();toast('Bedtime reminder on for this device.');}
-async function boot(){localStorage.removeItem('vital-snapshot');app.innerHTML=`<div class="boot"><span class="brand"><img class="brand-mark" src="/icon.svg?v=2" alt="" width="32" height="32">${wordmark}</span><p>Loading your space…</p></div>`;try{const auth=await api('/auth/status');if(auth.authenticated)await load();else{localStorage.removeItem('demel-snapshot');loginView();}}catch{const saved=localStorage.getItem('demel-snapshot');if(saved){try{state=JSON.parse(saved);offline=true;render();}catch{loginView();}}else{loginView();toast('Server unreachable. Check your connection (e.g. Tailscale).',true);}}if('serviceWorker' in navigator)navigator.serviceWorker.register('/sw.js').catch(()=>{});const status=new URLSearchParams(location.search).get('google');if(status){toast(status==='connected'?'Google account connected. Run your first sync.':status==='denied'?'The Google connection was not confirmed.':'Google sign-in failed. Check your OAuth settings.',status!=='connected');history.replaceState(null,'',location.pathname+location.hash);}}
+/* ---------- Notifications: the permission and the subscription belong to this device, not to the account ---------- */
+let devicePush:PushState='off';
+const pushSupported=()=>'serviceWorker' in navigator&&'PushManager' in window&&'Notification' in window;
+async function subscribeDevice(){
+ await navigator.serviceWorker.register('/sw.js');
+ const registration=await navigator.serviceWorker.ready,key=state!.connections.vapid_public,bytes=Uint8Array.from(atob(key.replace(/-/g,'+').replace(/_/g,'/')),c=>c.charCodeAt(0));
+ let subscription=await registration.pushManager.getSubscription();
+ const used=subscription?.options.applicationServerKey;
+ if(subscription&&used&&String(new Uint8Array(used))!==String(bytes)){await subscription.unsubscribe();subscription=null;} // made for an older server key
+ subscription??=await registration.pushManager.subscribe({userVisibleOnly:true,applicationServerKey:bytes});
+ await api('/push/subscribe','POST',subscription.toJSON());devicePush='on';
+}
+async function enablePush(){
+ if(demo)throw new Error('Not available in the demo.');
+ if(!pushSupported())throw new Error('On iPhone, open Demel from its Home Screen icon. This browser cannot show notifications.');
+ if(await Notification.requestPermission()!=='granted'){devicePush=Notification.permission==='denied'?'blocked':'off';render();throw new Error('Notifications are not allowed. Change it in the iPhone settings for Demel.');}
+ await subscribeDevice();await api('/profile','PUT',{bedtime_reminder:true});sheet.close();await load();toast('Notifications are on for this device.');
+}
+/* On every start. iOS shows its permission dialog only after a tap, so ask with our own sheet first. */
+async function checkPush(){
+ if(!state||demo||offline)return;
+ devicePush=!pushSupported()?'unsupported':Notification.permission==='denied'?'blocked':'off';
+ if(state.profile.bedtime_reminder){
+  if(devicePush==='off'&&Notification.permission==='granted')await subscribeDevice().catch(()=>{});
+  if(devicePush==='off'&&!sheet.open)modal('Turn on notifications',`<p>This device does not receive Demel notifications yet. Tap the button, then choose Allow.</p><div class="form-actions">${button('Turn on notifications','enable-push','primary wide','bell')}</div>`);
+  const iphoneTab=devicePush==='unsupported'&&/iPhone|iPad/.test(navigator.userAgent)&&!matchMedia('(display-mode: standalone)').matches;
+  if(iphoneTab&&!sheet.open&&!localStorage.getItem('demel-install-hint')){localStorage.setItem('demel-install-hint','1');modal('Notifications need the app',`<p>iPhone only allows notifications for apps on the Home Screen. In Safari, tap Share, then Add to Home Screen, and open Demel from its icon.</p>`);}
+ }
+ if(route==='settings')render();
+}
+async function boot(){localStorage.removeItem('vital-snapshot');app.innerHTML=`<div class="boot"><span class="brand"><img class="brand-mark" src="/icon.svg?v=2" alt="" width="32" height="32">${wordmark}</span><p>Loading your space…</p></div>`;try{const auth=await api('/auth/status');if(auth.authenticated)await load();else{localStorage.removeItem('demel-snapshot');loginView();}}catch{const saved=localStorage.getItem('demel-snapshot');if(saved){try{state=JSON.parse(saved);offline=true;render();}catch{loginView();}}else{loginView();toast('Server unreachable. Check your connection (e.g. Tailscale).',true);}}if('serviceWorker' in navigator)navigator.serviceWorker.register('/sw.js').catch(()=>{});checkPush();const status=new URLSearchParams(location.search).get('google');if(status){toast(status==='connected'?'Google account connected. Run your first sync.':status==='denied'?'The Google connection was not confirmed.':'Google sign-in failed. Check your OAuth settings.',status!=='connected');history.replaceState(null,'',location.pathname+location.hash);}}
 window.addEventListener('online',()=>{if(!demo&&state)load().catch(()=>{});});
 window.addEventListener('offline',()=>{offline=true;render();});
 boot();

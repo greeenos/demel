@@ -1,4 +1,4 @@
-"""Journal taps in a real browser against a throwaway backend whose /api/state is slow, like production after a change.
+"""Journal taps and the notification prompt in a real browser against a throwaway backend whose /api/state is slow, like production after a change.
 
 Run: npm run build && .venv/bin/python scripts/journal_check.py   (PW_CHROMIUM = path to a Chromium-based browser)
 """
@@ -69,6 +69,35 @@ with tempfile.TemporaryDirectory() as data, sync_playwright() as p:
         expect(tick("sauna", "unset")).to_have_attribute("aria-pressed", "true")
         expect(page.locator("#toast.error")).to_be_visible()
         expect(tick("keto", "no")).to_have_attribute("aria-pressed", "true")
+        page.unroute("**/api/**")
+
+        # Notifications: a device without permission is asked on start; one with permission subscribes by itself.
+        page.request.put(url + "/api/profile", data={"bedtime_reminder": True})
+        fake = """(() => { let permission = localStorage.getItem('fake-permission') || 'default', sub = null;
+          class N { static get permission() { return permission; } static async requestPermission() { localStorage.setItem('fake-permission', permission = 'granted'); return permission; } }
+          const key = n => btoa('x'.repeat(n)).replace(/=/g, ''), pushManager = { getSubscription: async () => sub, subscribe: async o => sub = { options: o,
+            toJSON: () => ({ endpoint: 'https://web.push.apple.com/fake', keys: { p256dh: key(65), auth: key(16) } }) } };
+          Object.defineProperty(window, 'Notification', { value: N }); Object.defineProperty(window, 'PushManager', { value: class {} });
+          Object.defineProperty(navigator, 'serviceWorker', { value: { register: async () => ({}), ready: Promise.resolve({ pushManager }), addEventListener() {}, getRegistration: async () => undefined } }); })()"""
+        page.add_init_script(fake)
+        page.goto(url + "/#settings")
+        page.reload()
+        prompt = page.locator('dialog [data-action="enable-push"]')
+        expect(prompt).to_be_visible()
+        if os.environ.get("SHOT"):
+            page.wait_for_timeout(600)
+            page.screenshot(path=os.environ["SHOT"].replace(".png", "-push.png"))
+        prompt.tap()
+        expect(page.locator('[data-action="test-push:10"]')).to_be_visible()
+        expect(page.locator("dialog")).to_be_hidden()
+        with page.expect_response("**/api/push/subscribe") as again:
+            page.reload()
+        assert again.value.ok
+        expect(page.locator('[data-action="test-push:10"]')).to_be_visible()
+        expect(page.locator("dialog")).to_be_hidden()
+        if os.environ.get("SHOT"):
+            page.locator('[data-action="test-push:10"]').scroll_into_view_if_needed()
+            page.screenshot(path=os.environ["SHOT"].replace(".png", "-settings.png"))
         browser.close()
         print("journal check ok")
     finally:
